@@ -1,6 +1,7 @@
 import unittest
 from datetime import datetime
-from bulletin import cards
+from bs4 import BeautifulSoup
+from bulletin import cards, preview
 from sources import CN
 
 
@@ -98,3 +99,15 @@ class BulletinTests(unittest.TestCase):
     def test_no_yesterday(self):
         text = cards({"x": self.row}, self.now)["content"]
         self.assertNotIn("昨日暂无", text)
+
+    def test_catalogue_hint_aligns_with_native_link(self):
+        article = cards({0: self.row}, self.now)
+        spec = dict(day=self.now.date().isoformat(), rows=[self.row])
+        for html in (article["content"], preview(spec)):
+            page = BeautifulSoup(html, "html.parser")
+            hint = page.find("strong", string="↓ 更多比赛，查看这里").parent
+            self.assertIn("text-align:left", hint["style"])
+            self.assertIn("点击文末「阅读原文」打开赛事总表", hint.text)
+        link = page.find("a", string="阅读原文")
+        self.assertIn("text-align:left", link["style"])
+        self.assertEqual(link["href"], article["content_source_url"])

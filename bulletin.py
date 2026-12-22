@@ -402,10 +402,9 @@ def cards(rows, now, *, web=False, edition=None):
         bits.extend(card(r, web) for r in group)
     if any(r.get("index") for r in items):
         bits.append("<p>部分线索来自黑客松.com（CC BY 4.0）</p>")
-    if not web:
-        bits.append(
-            f'<p style="font-size:14px;color:{TEAL};text-align:right;margin:18px 0 0"><strong>更多比赛，查看这里 ↓</strong><br/><span style="font-size:13px;color:#546c65">点击文末「阅读原文」打开赛事总表</span></p>'
-        )
+    bits.append(
+        f'<p style="font-size:14px;color:{TEAL};text-align:left;margin:18px 0 0"><strong>↓ 更多比赛，查看这里</strong><br/><span style="font-size:13px;color:#546c65">点击文末「阅读原文」打开赛事总表</span></p>'
+    )
     bits.append("</section>")
     return dict(
         title=title,
@@ -440,7 +439,7 @@ def preview(spec):
         )
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
 <style>body{{margin:0;background:#f3f5f4;color:{INK};font:16px/1.6 system-ui,sans-serif}}main{{max-width:540px;margin:auto;padding:24px 20px;background:white}}h1{{font-size:26px;line-height:1.35;font-weight:750;letter-spacing:-0.4px;margin:0 0 18px;text-wrap:balance}}@media(max-width:430px){{h1{{font-size:23px}}}}a{{color:{TEAL}}}</style>
-<main><h1>{heading}</h1>{article['content']}<a href="{escape(source_url)}" style="display:block;text-align:right;margin-top:18px;font-weight:bold">更多比赛，查看这里 ↗</a></main></html>"""
+<main><h1>{heading}</h1>{article['content']}<a href="{escape(source_url)}" style="display:block;text-align:left;margin-top:18px;font-weight:bold">阅读原文</a></main></html>"""
 
 
 if __name__ == "__main__":
