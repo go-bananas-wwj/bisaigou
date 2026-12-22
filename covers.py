@@ -59,7 +59,7 @@ def make_plan(spec, title):
     award = headlines.award_text(row)
     prize = row.get("editor_prize") or row.get("prize") or row.get("award", "")
     capacity = headlines.CAPACITY.search(row.get("stage") or "")
-    win = headlines.WIN.search(award)
+    win = headlines.win_details(row)
     theme = (
         "code"
         if row.get("hackathon")
@@ -68,12 +68,11 @@ def make_plan(spec, title):
     )
     top = name
     bottom = when
-    if capacity and "显卡" in award and win:
+    if capacity and win and win[2]:
         theme = "gpu"
         top = "每队独享"
         bottom = f"{capacity[1]}GB 显存"
-        win_label = "冠军" if win[1] == "第一名" else win[1]
-        strap = f"{win_label} {headlines.format_amount(win[2])} + 显卡"
+        strap = f"{win[0]} {win[1]} + 显卡" + ("（税前）" if "税前" in award else "")
     else:
         if "CAD" in task and "BIM" in task:
             top = "施工图变 3D"
@@ -87,17 +86,20 @@ def make_plan(spec, title):
             top = "AI 读懂表格"
         elif "算子" in name and "推理" in task:
             top = "给大模型提速"
+        elif "语音" in task and "Twilio" in name:
+            top = "实时语音 AI"
+        elif "电竞" in task and "JetBrains" in task:
+            top = "做一款电竞应用"
+        elif "开放智能体" in task and "网站" in task:
+            top = "给智能体搭网站"
         elif "QwenPaw" in name:
             top = "给智能体写插件"
         elif len(top) > 16:
             top = headlines.short(top, 16)
         if win:
-            label = "冠军" if win[1] == "第一名" else win[1]
-            if "季度一等奖" in award:
-                label = "季度一等奖"
-            if "单张组总冠军" in award:
-                label = "总冠军"
-            bottom = f"{label} {headlines.format_amount(win[2])}"
+            bottom = f"{win[0]} {win[1]}"
+            if win[2]:
+                bottom += " + 显卡"
         elif award and "单题最高" in prize:
             bottom = prize.split("（")[0]
         elif award and "各获" in award and "高德" in name:

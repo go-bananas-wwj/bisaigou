@@ -76,7 +76,7 @@ class HeadlineTests(unittest.TestCase):
             award="一等奖 6000 元",
         )
         self.assertEqual(
-            headlines.choose([r], self.now), "用代码还原老照片，一等奖 6000 元"
+            headlines.choose([r], self.now), "用代码还原老照片！一等奖 6000 元"
         )
         self.assertNotIn(
             "8000", headlines.choose([dict(self.row, listing_only=True), r], self.now)
@@ -158,3 +158,74 @@ class HeadlineTests(unittest.TestCase):
         self.assertIn("1 月 5 日", line)
         other = dict(no_offer, name="A" * 150)
         self.assertLessEqual(len(headlines.choose([other], self.now)), headlines.LIMIT)
+
+    def test_one_hook_for_sglang_and_cover(self):
+        import covers
+
+        hero = dict(
+            self.row,
+            name="Build on SGLang 线上黑客松",
+            award="第一名 8,000 元及 AMD Radeon RX 9070 XT 显卡",
+        )
+        second = dict(
+            self.row,
+            name="高德个人赛",
+            task="用地图做 AI 应用",
+            audience="个人赛",
+            award="其他首席各获 5,000 元",
+            stage="",
+        )
+        rows = [second, hero]
+        line = headlines.choose(rows, self.now)
+        self.assertEqual(line, "每队独享 48GB 显存！SGLang 黑客松冠军拿 8000 元和显卡")
+        self.assertNotIn("高德", line)
+        self.assertNotIn("截止", line)
+        plan = covers.make_plan(dict(day="2026-12-22", rows=rows), line)
+        self.assertIn("48GB", plan["bottom"])
+        self.assertIn("8000", plan["strap"])
+        self.assertIn("高德", headlines.choose(rows, self.now, [line]))
+
+    def test_international_and_pool_hooks(self):
+        item = dict(
+            self.row,
+            name="Cloud9 x JetBrains",
+            task="用 JetBrains 开发电竞应用",
+            award="三个赛道的一等奖各含 6,000 美元现金",
+            stage="",
+            section="overseas",
+        )
+        title = headlines.choose([item], self.now)
+        self.assertEqual(title, "用 JetBrains 做电竞应用！三个赛道一等奖各拿 6000 美元")
+        for amount in ("500 加元", "600 欧元", "800 英镑"):
+            title = headlines.choose([dict(item, award="一等奖含 " + amount)], self.now)
+            self.assertIn(amount, title)
+            self.assertEqual(title.count("！"), 1)
+        self.assertTrue(
+            headlines.choose(
+                [dict(item, award="总奖金池 5 万元")], self.now
+            ).startswith("总奖金池 5 万元！")
+        )
+
+    def test_different_prize_tiers_do_not_share_a_gpu(self):
+        import covers
+
+        for sep in ["；", "，", "及"]:
+            row = dict(self.row, award="第一名 8,000 元" + sep + "第二名显卡")
+            line = headlines.choose([row], self.now)
+            plan = covers.make_plan(dict(day="2026-12-22", rows=[row]), line)
+            self.assertNotIn("显卡", line + plan["bottom"] + plan["strap"])
+
+    def test_new_contest_reward_without_hype(self):
+        row = dict(
+            self.row,
+            name="城市创意赛",
+            stage="",
+            task="作品需满足主办方要求。",
+            award="一等奖 6000 元（税前）",
+        )
+        line = headlines.choose([row], self.now)
+        self.assertEqual(line, "一等奖 6000 元（税前）！城市创意赛开放报名")
+        self.assertNotIn(
+            "报名", headlines.choose([dict(row, next_kind="submission")], self.now)
+        )
+        self.assertNotIn("6000", headlines.choose([dict(row, cash=False)], self.now))
