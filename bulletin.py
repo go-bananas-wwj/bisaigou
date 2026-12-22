@@ -283,7 +283,7 @@ def card(row, web=False):
             "cup": "#905014",
         }[icon]
         caption = (
-            f'<a href="{escape(url)}" style="color:{color};font-size:13px;text-decoration:none"><strong>官方入口 ↗</strong></a>'
+            f'<a href="{escape(url)}" style="color:{color};font-size:13px;text-decoration:underline"><strong>官方入口 ↗</strong></a>'
             if web
             else f'<strong style="font-size:13px;color:{color}">长按识别</strong>'
         )
@@ -327,9 +327,12 @@ def card(row, web=False):
         if cost:
             fee = "费用 " + cost[1] if cost[1] else cost[0]
             text += f'<p style="margin:0;font-size:13px;line-height:1.5;color:#456163">{escape(fee)}</p>'
-    elif web and art:
-        return f'<p style="padding:14px 12px;margin:8px 0;background:{bg};border-radius:12px"><a style="display:block;font-size:18px;line-height:1.4;text-decoration:none;color:{TEAL}" href="{escape(url)}"><strong>{escape(display_name(row))}</strong>　↗</a></p>'
-    return f'<section style="padding:16px 14px 15px 16px;background:{bg};border-radius:14px;margin:14px 0">{heading}<table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:6px 4px 0 0;vertical-align:middle">{text}</td>{right}</tr></tbody></table></section>'
+    # WeChat can strip off-site anchors. Keep the address itself selectable
+    # on a full-width line below the QR, even after server sanitization.
+    address = ""
+    if art and not web:
+        address = f'<p style="margin:8px 0 0;text-align:left;font-size:12px;line-height:1.5;color:{color};word-break:break-all"><a href="{escape(url)}" style="color:{color};text-decoration:underline">{escape(url)}</a></p>'
+    return f'<section style="padding:16px 14px 15px 16px;background:{bg};border-radius:14px;margin:14px 0">{heading}<table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:6px 4px 0 0;vertical-align:middle">{text}</td>{right}</tr></tbody></table>{address}</section>'
 
 
 def arrange(rows, now, edition=None):
@@ -369,6 +372,10 @@ def cards(rows, now, *, web=False, edition=None):
     bits = [
         f'<section style="font-size:15px;line-height:1.55;color:{INK};overflow-wrap:anywhere"><p style="font-size:13px;color:{TEAL};margin:10px 0 12px"><strong>比赛狗 / {now:%m.%d}</strong>　·　北京时间　·　长按识别二维码</p>'
     ]
+    if not web:
+        bits.append(
+            f'<p style="font-size:13px;line-height:1.5;margin:0 0 12px;color:{TEAL}">电脑端可复制卡片下方的网址，或点文末「阅读原文」按顺序选比赛。</p>'
+        )
     if edition.get("lead"):
         bits.append(
             f'<p style="font-size:15px;line-height:1.65;margin:10px 0">{escape(edition["lead"])}</p>'
@@ -413,7 +420,7 @@ def cards(rows, now, *, web=False, edition=None):
             "digest", clipped(" · ".join(display_name(r) for r in items), 95)
         ),
         content="".join(bits),
-        content_source_url=board.PUBLIC_URL,
+        content_source_url=board.issue_url(items),
     )
 
 
@@ -425,9 +432,10 @@ def preview(spec):
         edition=spec.get("edition"),
     )
     title = escape(article["title"])
-    source_url = (
-        board.safe_url(spec.get("catalogue_url")) or article["content_source_url"]
-    )
+    base = board.safe_url(spec.get("catalogue_url"))
+    source_url = article["content_source_url"]
+    if base:
+        source_url = base + source_url.removeprefix(board.PUBLIC_URL)
     heading = re.sub(
         r"(\d[\d.,]* +(?:万?美元|万?元)(?:和显卡)?)",
         r'<span style="white-space:nowrap">\1</span>',

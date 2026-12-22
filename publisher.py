@@ -32,6 +32,22 @@ def phase(now):
     return "status"
 
 
+def verify_links(soup, rows):
+    # After WeChat sanitization an anchor may become plain text. Never
+    # accept a substituted destination, extra link or different ordering.
+    addresses = [r["official"] for r in rows]
+    links = soup.select("a[href]")
+    if links and (
+        [a["href"] for a in links] != addresses
+        or any(a.get_text(strip=True) != a["href"] for a in links)
+    ):
+        raise Hold("微信正文链接与官方入口不一致")
+    if [
+        s for s in soup.stripped_strings if s.startswith(("https://", "http://"))
+    ] != addresses:
+        raise Hold("微信正文官网地址缺失或顺序异常")
+
+
 def verify_codes(actual, rows):
     import zxingcpp
     from io import BytesIO
@@ -39,8 +55,9 @@ def verify_codes(actual, rows):
 
     soup = BeautifulSoup(actual["content"], "html.parser")
     imgs = soup.select("img")
-    if len(imgs) != len(rows) or soup.select("a[href]"):
-        raise Hold("微信正文图片数异常或包含未预期链接")
+    if len(imgs) != len(rows):
+        raise Hold("微信正文图片数异常")
+    verify_links(soup, rows)
     for img, row in zip(imgs, rows):
         u = urlsplit(img.get("data-src") or img.get("src", ""))
         if u.hostname != "mmbiz.qpic.cn":
@@ -70,10 +87,9 @@ def verify_codes(actual, rows):
 
 def guard(db, day, wx, article, actual, rows):
     now = datetime.now(CN)
-    if (
-        article.get("author") != "比赛狗"
-        or article.get("content_source_url") != board.PUBLIC_URL
-    ):
+    if article.get("author") != "比赛狗" or article.get(
+        "content_source_url"
+    ) != board.issue_url(rows):
         raise Hold("公众号署名或阅读原文不匹配")
     if (
         not article.get("title")
@@ -115,7 +131,7 @@ def guard(db, day, wx, article, actual, rows):
             or not board.safe_url(live.get("official"))
             or any(
                 live.get(k) != r.get(k)
-                for k in ("name", "official", "award", "next_at", "status")
+                for k in ("id", "name", "official", "award", "next_at", "status")
             )
         ):
             raise Hold("赛事与今日总表不一致或未确认国内参赛资格")

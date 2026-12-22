@@ -79,10 +79,14 @@ function timeLabel(r){
  if(r.registration&&r.registration===r.submission)return '报名及提交';
  return r.next_kind==='registration'?'报名':'投稿';
 }
+const issueKeys=(new URLSearchParams(location.search).get('picks')||'').split('.').slice(0,12);
+const issueOrder=new Map(issueKeys.filter(k=>/^[a-f0-9]{20}$/.test(k)).map((k,i)=>[k,i]));
 function sorted(rows){
+ const inIssue=r=>issueOrder.get(r.id)??Infinity;
  return rows.sort((a,b)=>{
   if(state.order==='latest')return b.first_verified.localeCompare(a.first_verified)||asTime(a)-asTime(b)||a.name.localeCompare(b.name);
   if(state.order==='deadline')return asTime(a)-asTime(b)||a.name.localeCompare(b.name);
+  if(!state.saved&&inIssue(a)!==inIssue(b))return inIssue(a)-inIssue(b);
   const priority=r=> (r.domestic?100:0)+(r.cash?20:0)+(r.hackathon||inTrack(r,'ai')||inTrack(r,'dev')?12:0)+(r.listing_only?0:4)-(r.region_note?20:0);
   return priority(b)-priority(a)||asTime(a)-asTime(b)||a.name.localeCompare(b.name);
  })
@@ -169,7 +173,7 @@ function due(r){
 }
 function action(r){
  const text=r.listing_only?'查看官网':r.next_kind==='registration'?'去报名':'去投稿';
- const a=link(text,r.entry,'external');a.setAttribute('aria-label',text+' · '+r.title);return a
+ const a=link(text,issueOrder.has(r.id)&&!r.listing_only?r.official:r.entry,'external');a.setAttribute('aria-label',text+' · '+r.title);return a
 }
 function card(r){
  const article=el('article','card');
@@ -244,13 +248,19 @@ function render(rebuild=true){
  if(!$('notice').hidden)$('notice').textContent=(state.offline?'正在显示保存的赛事表':'赛事表待刷新')+'，最近更新 '+date+'。报名以官方规则为准。';
  const target=$('results');target.replaceChildren();
  if(list.length){
-   const head=el('div','groupHead');
    const track=CATEGORIES.find(([key])=>key===state.track);
-   const title=el('h2','',saved?'已收藏':track?track[1]:state.query||state.filters.size?'筛选结果':'全部比赛');
-   title.append(el('small','',list.length+' 场'));head.append(title,el('p','','点击比赛名看详情'));target.append(head);
-   const grid=el('div','eventList');
-   for(const r of list.slice(0,state.limit))grid.append(card(r));
-   target.append(grid)
+   const count=!filters&&!saved?list.filter(r=>issueOrder.has(r.id)).length:0;
+   function group(name,rows,total,note){
+     if(!rows.length)return;
+     const head=el('div','groupHead'),title=el('h2','',name);
+     title.append(el('small','',total+' 场'));head.append(title,el('p','',note));target.append(head);
+     const grid=el('div','eventList');
+     for(const r of rows)grid.append(card(r));
+     target.append(grid)
+   }
+   if(count)group('本期比赛',list.slice(0,count),count,'按文章顺序排列 · 仅显示仍开放的比赛');
+   group(saved?'已收藏':track?track[1]:state.query||state.filters.size?'筛选结果':count?'更多比赛':'全部比赛',
+     list.slice(count,state.limit),list.length-count,'点击比赛名看详情');
  }
  $('empty').hidden=total>0;
  $('emptyTitle').textContent=saved&&!filters?'还没有收藏进行中的比赛':'没有匹配的比赛';

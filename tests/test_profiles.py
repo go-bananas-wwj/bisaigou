@@ -115,7 +115,7 @@ class ProfileTests(unittest.TestCase):
         )
         html = bulletin.cards(picked, at, web=True)["content"]
         self.assertEqual(html.count("仅新增显示介绍"), 2)
-        self.assertEqual(html.count("官方入口"), 2)
+        self.assertEqual(html.count("官方入口"), 3)
         for r in rows.values():
             self.assertEqual(html.count(r["entry"]), 1)
 

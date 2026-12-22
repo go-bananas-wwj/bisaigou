@@ -21,6 +21,7 @@ def safe_url(value):
         if (
             parsed.scheme == "https"
             and parsed.hostname
+            and not re.search(r'[\s\x00-\x1f<>"\\]', value)
             and not parsed.username
             and not parsed.password
         ):
@@ -28,6 +29,17 @@ def safe_url(value):
     except (ValueError, TypeError):
         pass
     return ""
+
+
+def issue_url(rows, base=None):
+    """Order only known catalogue IDs. No arbitrary redirects or tracking data."""
+    url = base or PUBLIC_URL
+    ids = [r.get("id") or "" for r in rows]
+    if not 1 <= len(ids) <= 12 or not all(
+        re.fullmatch("[a-f0-9]{20}", key) for key in ids
+    ):
+        return url
+    return url + "?picks=" + ".".join(ids)
 
 
 def identity(event, day):
