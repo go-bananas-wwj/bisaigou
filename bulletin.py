@@ -283,11 +283,11 @@ def card(row, web=False):
             "cup": "#905014",
         }[icon]
         caption = (
-            f'<a href="{escape(url)}" style="color:{color};font-size:13px;text-decoration:underline"><strong>官方入口 ↗</strong></a>'
+            f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:{color};font-size:14px;text-decoration:underline;text-underline-offset:3px"><strong>点击跳转 ↗</strong></a>'
             if web
             else f'<strong style="font-size:13px;color:{color}">长按识别</strong>'
         )
-        right = f"""<td style="width:90px;border:0 none!important;text-align:right;vertical-align:middle;padding:0"><img src="{path}" alt="赛事入口" style="width:86px;height:86px;display:inline-block;vertical-align:middle"/><p style="text-align:center;width:86px;margin:4px 0 0 auto;line-height:1.6">{caption}</p></td>"""
+        right = f"""<td style="width:90px;border:0 none!important;text-align:right;vertical-align:top;padding:0"><img src="{path}" alt="赛事入口" style="width:86px;height:86px;display:inline-block;vertical-align:top"/><p style="text-align:center;width:86px;margin:4px 0 0 auto;line-height:1.6">{caption}</p></td>"""
     fresh = row.get("section", "new") == "new" or row.get("featured")
     bg = {
         "chart": "#fff5eb",
@@ -296,43 +296,29 @@ def card(row, web=False):
         "chip": "#eef8f3",
         "cup": "#fff8e8",
     }[category(row)]
-    heading = ""
     name_size = 21 if fresh else 18
-    text = f'<p style="margin:0;font-size:{name_size}px;line-height:1.32;font-weight:750;letter-spacing:-0.3px;color:#112e33"><strong>{escape(display_name(row))}</strong></p>'
-    if fresh:
-        intro = one_sentence(row)
-        byline = row.get("short_host") or row.get("organizer", "")
-        if byline:
-            text += f'<p style="font-size:12px;font-weight:400;line-height:1.5;margin:4px 0 9px;color:#576b6c">{escape(row.get("host_label","主办"))} · {escape(byline)}</p>'
-        heading = text
-        heading += f'<p style="font-size:15px;line-height:1.58;margin:0 0 7px;color:#263f44">{escape(intro)}</p>'
-        if (
-            "每队独享" in (row.get("stage") or "")
-            and "显存" in row["stage"]
-            and "显存" not in intro
-        ):
-            heading += f'<p style="font-size:13px;line-height:1.5;color:#425958;margin:0 0 4px">{escape(row["stage"])}</p>'
-        text = reward_line(row)
+    text = f'<p style="margin:0;text-align:left;font-size:{name_size}px;line-height:1.32;font-weight:750;letter-spacing:-0.3px;color:#112e33"><strong>{escape(display_name(row))}</strong></p>'
+    byline = row.get("short_host") or row.get("organizer", "")
+    if fresh and byline:
+        text += f'<p style="font-size:12px;font-weight:400;line-height:1.5;margin:4px 0 0;color:#576b6c">{escape(row.get("host_label","主办"))} · {escape(byline)}</p>'
+    intro = one_sentence(row)
+    if intro:
+        text += f'<p style="margin:6px 0 0;font-size:14px;line-height:1.58;color:#395958">{escape(intro)}</p>'
+    if (
+        fresh
+        and "每队独享" in (row.get("stage") or "")
+        and "显存" in row["stage"]
+        and "显存" not in intro
+    ):
+        text += f'<p style="font-size:13px;line-height:1.5;color:#425958;margin:4px 0">{escape(row["stage"])}</p>'
+    text += reward_line(row)
+    if (fresh or row.get("overseas")) and who:
         text += f'<p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:#456163">{escape(clipped(who,54))}</p>'
-        text += f'<p style="margin:0;font-size:13px;color:#48615d">{escape(label)}截止 · <span style="white-space:nowrap;color:#153d40;font-size:14px;font-weight:600">{escape(when)}</span></p>'
-    elif row.get("section") in ("ongoing", "overseas"):
-        summary = one_sentence(row)
-        text += f'<p style="margin:6px 0 0;font-size:14px;line-height:1.58;color:#395958">{escape(summary)}</p>'
-        text += reward_line(row)
-        if row.get("overseas"):
-            text += (
-                f'<p style="margin:0;font-size:13px;color:#456163">{escape(who)}</p>'
-            )
-        text += f'<p style="margin:3px 0 0;font-size:13px;color:#456163">{escape(label)}截止 · {escape(when)}</p>'
-        if cost:
-            fee = "费用 " + cost[1] if cost[1] else cost[0]
-            text += f'<p style="margin:0;font-size:13px;line-height:1.5;color:#456163">{escape(fee)}</p>'
-    # WeChat can strip off-site anchors. Keep the address itself selectable
-    # on a full-width line below the QR, even after server sanitization.
-    address = ""
-    if art and not web:
-        address = f'<p style="margin:8px 0 0;text-align:left;font-size:12px;line-height:1.5;color:{color};word-break:break-all"><a href="{escape(url)}" style="color:{color};text-decoration:underline">{escape(url)}</a></p>'
-    return f'<section style="padding:16px 14px 15px 16px;background:{bg};border-radius:14px;margin:14px 0">{heading}<table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:6px 4px 0 0;vertical-align:middle">{text}</td>{right}</tr></tbody></table>{address}</section>'
+    elif cost:
+        fee = "费用 " + cost[1] if cost[1] else cost[0]
+        text += f'<p style="margin:0;font-size:13px;line-height:1.5;color:#456163">{escape(fee)}</p>'
+    text += f'<p style="margin:3px 0 0;font-size:13px;line-height:1.5;color:#456163">{escape(label)}截止 · {escape(when)}</p>'
+    return f'<section style="padding:16px 14px 15px 16px;background:{bg};border-radius:14px;margin:14px 0;text-align:left"><table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:0 10px 0 0;text-align:left;vertical-align:top">{text}</td>{right}</tr></tbody></table></section>'
 
 
 def arrange(rows, now, edition=None):
@@ -374,7 +360,7 @@ def cards(rows, now, *, web=False, edition=None):
     ]
     if not web:
         bits.append(
-            f'<p style="font-size:13px;line-height:1.5;margin:0 0 12px;color:{TEAL}">电脑端可复制卡片下方的网址，或点文末「阅读原文」按顺序选比赛。</p>'
+            f'<p style="font-size:13px;line-height:1.5;margin:0 0 12px;color:{TEAL}">电脑端请点文末「阅读原文」，按本文顺序报名。</p>'
         )
     if edition.get("lead"):
         bits.append(

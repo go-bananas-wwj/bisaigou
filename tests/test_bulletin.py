@@ -75,7 +75,7 @@ class BulletinTests(unittest.TestCase):
             name="昨日赛事",
             first_verified="2027-01-31",
             entry="https://example.org/y",
-            task="昨天特有的长段介绍",
+            task="昨天的简短介绍。后续细节不展开。",
         )
         c = dict(a, name="上周比赛", first_verified="2027-01-25")
         d = dict(b, name="已截止", next_at="2027-01-31T23:00:00+08:00")
@@ -88,7 +88,8 @@ class BulletinTests(unittest.TestCase):
         self.assertTrue(
             text.index("今日新增") < text.index("昨日新增比赛") < text.index("正在进行")
         )
-        self.assertNotIn("昨天特有的长段介绍", text)
+        self.assertIn("昨天的简短介绍", text)
+        self.assertNotIn("后续细节不展开", text)
         self.assertNotIn("已截止", text)
         self.assertIn("查看全部进行中的比赛", text)
         self.assertIn("昨日赛事", text)

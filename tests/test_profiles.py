@@ -103,7 +103,7 @@ class ProfileTests(unittest.TestCase):
                 award="5000 元",
                 next_at="2027-02-01T00:00:00+08:00",
                 next_kind="registration",
-                task="仅新增显示介绍",
+                task="每个栏目都显示简介",
                 domestic=True,
                 cash=True,
             )
@@ -114,8 +114,8 @@ class ProfileTests(unittest.TestCase):
             [r["section"] for r in picked.values()], ["new", "yesterday", "ongoing"]
         )
         html = bulletin.cards(picked, at, web=True)["content"]
-        self.assertEqual(html.count("仅新增显示介绍"), 2)
-        self.assertEqual(html.count("官方入口"), 3)
+        self.assertEqual(html.count("每个栏目都显示简介"), 3)
+        self.assertEqual(html.count("点击跳转"), 3)
         for r in rows.values():
             self.assertEqual(html.count(r["entry"]), 1)
 

@@ -33,19 +33,15 @@ def phase(now):
 
 
 def verify_links(soup, rows):
-    # After WeChat sanitization an anchor may become plain text. Never
-    # accept a substituted destination, extra link or different ordering.
-    addresses = [r["official"] for r in rows]
-    links = soup.select("a[href]")
-    if links and (
-        [a["href"] for a in links] != addresses
-        or any(a.get_text(strip=True) != a["href"] for a in links)
+    # WeChat strips off-site anchors. The verified QR and the ordered
+    # native source link are the only destinations in the WeChat edition.
+    if soup.select("a[href]") or any(
+        "https://" in t or "http://" in t or "点击跳转" in t
+        for t in soup.stripped_strings
     ):
-        raise Hold("微信正文链接与官方入口不一致")
-    if [
-        s for s in soup.stripped_strings if s.startswith(("https://", "http://"))
-    ] != addresses:
-        raise Hold("微信正文官网地址缺失或顺序异常")
+        raise Hold("微信正文出现额外链接、裸网址或无效跳转提示")
+    if sum(text == "长按识别" for text in soup.stripped_strings) != len(rows):
+        raise Hold("微信正文缺少二维码识别提示")
 
 
 def verify_codes(actual, rows):
