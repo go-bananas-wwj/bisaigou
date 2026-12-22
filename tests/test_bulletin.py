@@ -90,7 +90,7 @@ class BulletinTests(unittest.TestCase):
         )
         self.assertNotIn("昨天特有的长段介绍", text)
         self.assertNotIn("已截止", text)
-        self.assertIn("更多比赛，查看这里", text)
+        self.assertIn("查看全部进行中的比赛", text)
         self.assertIn("昨日赛事", text)
         self.assertNotIn("暂无", text)
         self.assertIn("昨日赛事", cards({"b": rows["b"]}, self.now)["title"])
@@ -105,9 +105,14 @@ class BulletinTests(unittest.TestCase):
         spec = dict(day=self.now.date().isoformat(), rows=[self.row])
         for html in (article["content"], preview(spec)):
             page = BeautifulSoup(html, "html.parser")
-            hint = page.find("strong", string="↓ 更多比赛，查看这里").parent
+            heading = page.find("strong", string="查看全部进行中的比赛").parent
+            self.assertIn("font-size:22px", heading["style"])
+            hint = heading.find_next_sibling("p")
+            self.assertIn("text-align:left", heading["style"])
             self.assertIn("text-align:left", hint["style"])
-            self.assertIn("点击文末「阅读原文」打开赛事总表", hint.text)
+            self.assertTrue(hint.text.startswith("↙"))
+            self.assertIn("点击左下角「阅读原文」", hint.text)
+            self.assertFalse(hint.parent.select("a"))
         link = page.find("a", string="阅读原文")
         self.assertIn("text-align:left", link["style"])
         self.assertEqual(link["href"], article["content_source_url"])

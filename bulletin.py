@@ -408,9 +408,15 @@ def cards(rows, now, *, web=False, edition=None):
             show_rules = False
         bits.extend(card(r, web) for r in group)
     if any(r.get("index") for r in items):
-        bits.append("<p>部分线索来自黑客松.com（CC BY 4.0）</p>")
+        bits.append(
+            '<p style="margin:16px 0 0;font-size:13px;color:#60746f">部分线索来自黑客松.com（CC BY 4.0）</p>'
+        )
     bits.append(
-        f'<p style="font-size:14px;color:{TEAL};text-align:left;margin:18px 0 0"><strong>↓ 更多比赛，查看这里</strong><br/><span style="font-size:13px;color:#546c65">点击文末「阅读原文」打开赛事总表</span></p>'
+        f'<section style="margin:20px 0 0;padding:16px 12px 10px 16px;background:#e8f6f0;border-radius:14px;text-align:left;color:{TEAL}">'
+        '<p style="margin:0 0 6px;font-size:22px;line-height:1.4;font-weight:700;text-align:left"><strong>查看全部进行中的比赛</strong></p>'
+        '<p style="margin:0;font-size:17px;line-height:1.5;font-weight:600;text-align:left">'
+        '<strong style="display:inline-block;vertical-align:middle;font-size:32px;line-height:1.1;margin-right:8px;font-family:Apple Symbols,Arial Unicode MS,DejaVu Sans,sans-serif">↙</strong>'
+        '<strong style="vertical-align:middle">点击左下角「阅读原文」</strong></p></section>'
     )
     bits.append("</section>")
     return dict(
