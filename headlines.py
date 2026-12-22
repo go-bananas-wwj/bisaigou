@@ -136,8 +136,9 @@ def candidates(r, now):
     yield 20, f"{short(title,28)}的参赛条件与赛程"
 
 
-def choose(rows, now, recent=()):
-    groups = {"new": 0, "yesterday": 1, "ongoing": 2}
+def select(rows, now, recent=()):
+    """Choose one verified lead. Topic, task and prize must belong to it."""
+    bonus = {"new": 14, "yesterday": 5, "ongoing": 0}
     ranked = []
     # The database supplies newest first. A different angle on the same
     # contest can still feel repetitive, so also rotate the leading event.
@@ -145,6 +146,7 @@ def choose(rows, now, recent=()):
     for i, r in enumerate(rows):
         if (
             r.get("listing_only")
+            or r.get("domestic") is False
             or datetime.fromisoformat(r["next_at"]).astimezone(CN) <= now
         ):
             continue
@@ -161,21 +163,35 @@ def choose(rows, now, recent=()):
                 or re.search(r"今日新增|新收录\s*\d+|新增\s*\d+", line)
             ):
                 continue
+            tech = r.get("hackathon") or bool(
+                set(r.get("tracks", ()))
+                & {"AI / 大模型", "软件开发", "硬件 / 机器人", "算法 / 数据"}
+            )
+            adjusted = (
+                score
+                + bonus.get(r.get("section", "new"), 0)
+                + 8 * bool(tech)
+                + 6 * bool(award_text(r))
+                - 18 * repeated_topic
+            )
             ranked.append(
                 (
                     (
-                        groups.get(r.get("section", "new"), 0),
                         line in recent,
                         not r.get("domestic", False),
-                        repeated_topic,
-                        -score,
+                        -adjusted,
                         i,
                     ),
                     line,
+                    r,
                 )
             )
     return (
-        min(ranked, key=lambda x: x[0])[1]
+        min(ranked, key=lambda x: x[0])[1:]
         if ranked
-        else "比赛狗参赛指南｜报名条件与截止日期"
+        else ("比赛狗参赛指南｜报名条件与截止日期", None)
     )
+
+
+def choose(rows, now, recent=()):
+    return select(rows, now, recent)[0]

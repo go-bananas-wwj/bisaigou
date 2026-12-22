@@ -320,7 +320,7 @@ def run(day, submit, scan_only=False):
                 board.sync(STATE / "catalogue.json")
                 print("无符合条件的赛事，已跳过空稿", day)
                 return
-            from bulletin import cards
+            from bulletin import cards, arrange
 
             recent_titles = [
                 json.loads(a).get("title", "")
@@ -363,7 +363,9 @@ def run(day, submit, scan_only=False):
                     day,
                     [
                         dict(r, image_url=image_urls.get(r["entry"], ""))
-                        for r in selected.values()
+                        for r in (
+                            arrange(selected, now, edition)[1] if selected else []
+                        )
                     ],
                     edition=edition,
                 )

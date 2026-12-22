@@ -6,7 +6,7 @@ from html import escape
 import json
 from pathlib import Path
 import re
-import os, subprocess, sys, hashlib
+import os, subprocess, sys, hashlib, shutil
 import board
 import headlines
 from sources import CN
@@ -102,13 +102,27 @@ def artwork(row):
     return url, icon, f"entries/{tag}.jpg"
 
 
-BANNER = "entries/" + hashlib.sha256(b"spaniel1").hexdigest()[:20] + ".jpg"
-
-
 def prepare(rows, root):
-    jobs = [a for r in rows if (a := artwork(r)) and not (root / a[2]).exists()]
-    if not (root / BANNER).exists():
-        jobs.append(("", "banner", BANNER))
+    # Only functional QR codes are embedded in the article. The single daily
+    # cover is set on the WeChat message itself, never duplicated in the body.
+    root = Path(root)
+    cache = root.parent.parent / "qr-cache" if root.parent.name == "issues" else None
+    if cache:
+        cache.mkdir(mode=0o700, parents=True, exist_ok=True)
+    jobs = []
+    for row in rows:
+        asset = artwork(row)
+        if not asset:
+            continue
+        target = root / asset[2]
+        if target.is_file():
+            continue
+        reusable = cache / target.name if cache else None
+        if reusable and reusable.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(reusable, target)
+        else:
+            jobs.append(asset)
     if jobs:
         subprocess.run(
             [
@@ -121,6 +135,12 @@ def prepare(rows, root):
             check=True,
             timeout=90,
         )
+        if cache:
+            for _, _, relative in jobs:
+                target = cache / Path(relative).name
+                tmp = target.with_suffix(".tmp")
+                shutil.copyfile(root / relative, tmp)
+                tmp.replace(target)
 
 
 def pick(rows, fresh, now, previous=()):
@@ -266,7 +286,8 @@ def card(row, web=False):
     return f'<section style="padding:16px 14px 15px 16px;background:{bg};border-radius:14px;margin:14px 0">{heading}<table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:6px 4px 0 0;vertical-align:middle">{text}</td>{right}</tr></tbody></table></section>'
 
 
-def cards(rows, now, *, web=False, edition=None):
+def arrange(rows, now, edition=None):
+    """Keep cover choice, rendered sections and verification QR order in sync."""
     edition = edition or {}
     if not rows:
         raise ValueError("没有可展示的赛事")
@@ -274,9 +295,23 @@ def cards(rows, now, *, web=False, edition=None):
     new = [r for r in items if r.get("section", "new") == "new"]
     yesterday = [r for r in items if r.get("section") == "yesterday"]
     ongoing = [r for r in items if r.get("section") == "ongoing"]
-    title = headlines.choose(items, now, edition.get("recent_titles", ()))
+    title, lead = headlines.select(items, now, edition.get("recent_titles", ()))
+    for section in (new, yesterday, ongoing):
+        if lead in section:
+            section.remove(lead)
+            section.insert(0, lead)
+            break
+    return title, new + yesterday + ongoing
+
+
+def cards(rows, now, *, web=False, edition=None):
+    edition = edition or {}
+    title, items = arrange(rows, now, edition)
+    new = [r for r in items if r.get("section", "new") == "new"]
+    yesterday = [r for r in items if r.get("section") == "yesterday"]
+    ongoing = [r for r in items if r.get("section") == "ongoing"]
     bits = [
-        f'<section style="font-size:15px;line-height:1.55;color:{INK};overflow-wrap:anywhere"><img src="{BANNER}" alt="比赛狗" style="display:block;width:100%;border-radius:14px"/><p style="font-size:13px;color:{TEAL};margin:10px 0 12px"><strong>比赛狗 / {now:%m.%d}</strong>　·　北京时间　·　长按识别二维码</p>'
+        f'<section style="font-size:15px;line-height:1.55;color:{INK};overflow-wrap:anywhere"><p style="font-size:13px;color:{TEAL};margin:10px 0 12px"><strong>比赛狗 / {now:%m.%d}</strong>　·　北京时间　·　长按识别二维码</p>'
     ]
     if edition.get("lead"):
         bits.append(

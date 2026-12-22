@@ -102,7 +102,7 @@ class DistributionTests(unittest.TestCase):
         html = bulletin.cards(output, self.now)["content"]
         self.assertEqual(html.count("搭建小车"), 8)
         self.assertNotIn("不展开第二句", html)
-        self.assertEqual(len(BeautifulSoup(html, "html.parser").select("img")), 9)
+        self.assertEqual(len(BeautifulSoup(html, "html.parser").select("img")), 8)
 
     def test_demo_urls_and_html_boundaries(self):
         data = {
@@ -139,3 +139,47 @@ class DistributionTests(unittest.TestCase):
         self.assertFalse(
             scan(".env.example", b"WECHAT_APPSECRET=''\nBISAIGOU_MASS=disabled")
         )
+
+    def test_lead_and_all_qr_codes_are_for_the_same_order(self):
+        weak = dict(
+            self.rows[1],
+            title="参赛示例",
+            name="参赛示例",
+            section="new",
+            editor_order=0,
+            award="证书奖励",
+            cash=False,
+        )
+        hero = dict(self.rows[0], editor_order=1)
+        rows = {0: weak, 1: hero}
+        title, ordered = bulletin.arrange(rows, self.now)
+        self.assertEqual(ordered, [hero, weak])
+        self.assertIn("48GB", title)
+        soup = BeautifulSoup(bulletin.cards(rows, self.now)["content"], "html.parser")
+        self.assertEqual(
+            [i["src"] for i in soup.select("img")],
+            [bulletin.artwork(r)[2] for r in ordered],
+        )
+        self.assertNotIn("banner", str(soup))
+        self.assertEqual(
+            covers.make_plan({"rows": ordered, "day": self.spec["day"]}, title)[
+                "theme"
+            ],
+            "gpu",
+        )
+
+    def test_reuse_qr_on_next_day(self):
+        with tempfile.TemporaryDirectory() as d:
+            old = Path(d) / "issues" / "first"
+            new = Path(d) / "issues" / "second"
+            row = self.rows[0]
+            bulletin.prepare([row], old)
+            with patch.object(
+                bulletin.subprocess,
+                "run",
+                side_effect=AssertionError("must reuse validated QR"),
+            ):
+                bulletin.prepare([row], new)
+            file = bulletin.artwork(row)[2]
+            self.assertEqual((old / file).read_bytes(), (new / file).read_bytes())
+            self.assertEqual(len(list(new.rglob("*.jpg"))), 1)

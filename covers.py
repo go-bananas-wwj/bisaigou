@@ -26,16 +26,23 @@ def make_plan(spec, title):
     if not rows:
         raise ValueError("空稿无法生成封面")
     # Match the frozen headline, even when the best entry is not first.
-    row = next(
-        (
-            r
-            for r in rows
-            if any(
-                headlines.clean(text) == title
-                for _, text in headlines.candidates(r, dt)
-            )
-        ),
-        None,
+    winning_title, chosen = headlines.select(
+        rows, dt, spec.get("edition", {}).get("recent_titles", ())
+    )
+    row = (
+        chosen
+        if chosen and winning_title == title
+        else next(
+            (
+                r
+                for r in rows
+                if any(
+                    headlines.clean(text) == title
+                    for _, text in headlines.candidates(r, dt)
+                )
+            ),
+            None,
+        )
     )
     if row is None:
         row = next((r for r in rows if headlines.subject(r) in title), rows[0])
@@ -113,7 +120,7 @@ def make_plan(spec, title):
             )
         )
         if "税前" in award and bottom != when:
-            strap += " · 税前"
+            strap = "税前奖金  /  " + when
     tag = (
         name
         if name != top

@@ -39,9 +39,9 @@ def verify_codes(actual, rows):
 
     soup = BeautifulSoup(actual["content"], "html.parser")
     imgs = soup.select("img")
-    if len(imgs) != len(rows) + 1 or soup.select("a[href]"):
+    if len(imgs) != len(rows) or soup.select("a[href]"):
         raise Hold("微信正文图片数异常或包含未预期链接")
-    for img, row in zip(imgs[1:], rows):
+    for img, row in zip(imgs, rows):
         u = urlsplit(img.get("data-src") or img.get("src", ""))
         if u.hostname != "mmbiz.qpic.cn":
             raise Hold("二维码未托管在微信")
