@@ -97,4 +97,4 @@ class BulletinTests(unittest.TestCase):
 
     def test_no_yesterday(self):
         text = cards({"x": self.row}, self.now)["content"]
-        self.assertIn("昨日暂无通过核验的新增比赛", text)
+        self.assertNotIn("昨日暂无", text)

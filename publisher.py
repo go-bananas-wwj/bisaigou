@@ -92,6 +92,21 @@ def guard(db, day, wx, article, actual, rows):
         raise Hold("本期存在重复参赛入口")
     for r in rows:
         live = by_url.get(r["entry"])
+        if r.get("source") == "Devpost" or (live and live.get("source") == "Devpost"):
+            if (
+                not live
+                or not live.get("overseas")
+                or not r.get("overseas")
+                or not r.get("reviewed_at")
+                or not timedelta(0)
+                <= now - datetime.fromisoformat(r["reviewed_at"])
+                <= timedelta(hours=72)
+                or any(
+                    live.get(k) != r.get(k)
+                    for k in ("reviewed_at", "audience", "task", "prize", "proof")
+                )
+            ):
+                raise Hold("海外线上比赛的资格或奖励核验已失效")
         if (
             not live
             or not live.get("domestic")

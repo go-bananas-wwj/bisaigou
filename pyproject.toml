@@ -27,7 +27,7 @@ packages = ["bisaigou_site", "longform"]
 py-modules = [
  "atom_rules","bisaigou_cli","board","broadcast","bulletin","competition_feeds",
  "competition_profile","covers","daily","demo_data","entry_art","headlines",
- "home_network","illustrated","open_contests","publisher","search_contests",
+ "home_network","illustrated","open_contests","overseas","publisher","search_contests",
  "sources","sync_studio","tech_events","wechat"
 ]
 include-package-data = false

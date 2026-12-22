@@ -174,7 +174,13 @@ def decorate(r):
         r"^20\d\d年(?:第[一二三四五六七八九十]+届)?", "", name
     )
     prize = award
-    if source == "Devpost":
+    if source == "Devpost" and r.get("reviewed_at") and not r.get("listing_only"):
+        cn = True
+        r["overseas"] = True
+        r["proof"] = url + "/rules"
+        if re.search(r"\d[\d,.]*\s*(?:加元|澳元|日元)", award):
+            cash = True
+    elif source == "Devpost":
         code = urlsplit(url).hostname.split(".")[0]
         # A zero-dollar placeholder in Devpost's prize counter is not cash.
         cash = (

@@ -98,7 +98,12 @@ def active_rows(db, events, now):
             stage=event.stage,
             date_only=event.date_only,
             listing_only=event.listing_only,
-            official=safe_url(event.rules or event.url) or event.url,
+            reviewed_at=event.reviewed_at,
+            official=(
+                event.url
+                if event.reviewed_at
+                else safe_url(event.rules or event.url) or event.url
+            ),
             entry=event.url,
             index=safe_url(event.index_reference),
             registration=event.registration,

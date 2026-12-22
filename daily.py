@@ -52,7 +52,9 @@ def article(rows, now):
     day = now.date().isoformat()
     count = len(rows)
     title = (
-        headlines.choose(rows.values(), now) if count else f"比赛狗｜今日无新增 · {day}"
+        headlines.choose(rows.values(), now)
+        if count
+        else f"比赛狗｜本地核验记录 · {day}"
     )
     digest = (
         f"本期介绍 {count} 场新收录赛事，完整赛程见进行中赛事表。"
@@ -315,7 +317,20 @@ def run(day, submit, scan_only=False):
                 if previous
                 else []
             )
-            selected = pick(rows, board.new_items(db, rows, now), now, previous_new)
+            last_seen = dict(
+                db.execute(
+                    "SELECT url, MAX(day) FROM mentions WHERE day<? GROUP BY url",
+                    (day,),
+                )
+            )
+            cutoff = (
+                max(now, now.replace(hour=8, minute=30, second=0, microsecond=0))
+                if submit
+                else now
+            )
+            selected = pick(
+                rows, board.new_items(db, rows, now), cutoff, previous_new, last_seen
+            )
             if not selected and submit:
                 board.sync(STATE / "catalogue.json")
                 print("无符合条件的赛事，已跳过空稿", day)
@@ -388,6 +403,7 @@ def run(day, submit, scan_only=False):
                                 "new": "今日新增",
                                 "yesterday": "昨日新增比赛",
                                 "ongoing": "正在进行",
+                                "overseas": "海外线上",
                             }[r["section"]],
                         )
                         for r in selected.values()

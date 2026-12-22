@@ -16,6 +16,9 @@ def devpost_end(value):
 def directory(now, warnings=None):
     from sources import CN, DP, Event, get
 
+    import overseas
+
+    reviews = overseas.load(now, warnings)
     out = {}
     page = 1
     while True:
@@ -48,8 +51,6 @@ def directory(now, warnings=None):
                 end = devpost_end(row["submission_period_dates"]).replace(tzinfo=CN)
             except (ValueError, IndexError):
                 continue
-            if end <= now:
-                continue
             prizes = row.get("prizes_counts") or {}
             cash, other = prizes.get("cash", 0), prizes.get("other", 0)
             if not cash and not other:
@@ -67,7 +68,7 @@ def directory(now, warnings=None):
                     "平台标示总价值 " + value + "（含非现金奖励时不等于现金总额）"
                 )
             themes = "、".join(t["name"] for t in row.get("themes", []))
-            out[url] = Event(
+            event = Event(
                 url,
                 row["title"],
                 "线上黑客松 · " + (themes or row["title"]),
@@ -81,6 +82,9 @@ def directory(now, warnings=None):
                 stage="日期按平台原文展示，具体时区和截止时刻以赛事页为准。",
                 listing_only=True,
             )
+            overseas.match(event, reviews.get(url), now)
+            if datetime.fromisoformat(event.submission) > now:
+                out[url] = event
         if page * meta["per_page"] >= meta["total_count"] or not data["hackathons"]:
             break
         page += 1

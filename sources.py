@@ -50,6 +50,8 @@ class Event:
     index_reference: str = ""
     date_only: bool = False
     listing_only: bool = False
+    reviewed_at: str = ""
+    platform_award: str = ""
 
     def data(self):
         return asdict(self)

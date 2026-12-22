@@ -74,8 +74,8 @@ def category(row):
     return "cup"
 
 
-def priority(row):
-    tech = (
+def technical(row):
+    return (
         bool(
             {"AI / 大模型", "软件开发", "算法 / 数据", "硬件 / 机器人", "网络安全"}
             & set(row.get("tracks", []))
@@ -83,10 +83,13 @@ def priority(row):
         or category(row) == "chip"
         or row.get("hackathon", False)
     )
+
+
+def priority(row):
     return (
         row.get("editor_order", 100),
         not row.get("domestic", False),
-        not tech,
+        not technical(row),
         not row.get("cash", False),
         deadline(row)[0],
         row["name"],
@@ -143,11 +146,22 @@ def prepare(rows, root):
                 tmp.replace(target)
 
 
-def pick(rows, fresh, now, previous=()):
+def pick(rows, fresh, now, previous=(), last_seen=None):
+    last_seen = last_seen or {}
     active = {
         k: v
         for k, v in rows.items()
         if not v.get("listing_only")
+        and (
+            v.get("source") != "Devpost"
+            or (
+                v.get("overseas")
+                and v.get("reviewed_at")
+                and timedelta(0)
+                <= now - datetime.fromisoformat(v["reviewed_at"])
+                <= timedelta(hours=71, minutes=45)
+            )
+        )
         and v.get("domestic") is not False
         and v["status"] in ("可报名", "可投稿")
         and deadline(v)[0] > now
@@ -158,12 +172,14 @@ def pick(rows, fresh, now, previous=()):
     today = now.astimezone(CN).date()
     yesterday = (today - timedelta(days=1)).isoformat()
     previous_order = {url: n for n, url in enumerate(previous)}
-    groups = {"new": [], "yesterday": [], "ongoing": []}
+    groups = {"new": [], "yesterday": [], "ongoing": [], "overseas": []}
     for k, r in active.items():
         seen = r.get("first_verified")
         # Once an issue exists, recall its actual new picks. Other still-open
         # entries (including yesterday's carry-overs) belong in the short list.
-        if seen == yesterday and (
+        if r.get("overseas"):
+            kind = "overseas"
+        elif seen == yesterday and (
             not previous_order or r.get("entry") in previous_order
         ):
             kind = "yesterday"
@@ -173,18 +189,29 @@ def pick(rows, fresh, now, previous=()):
             kind = "ongoing"
         groups[kind].append((k, r))
     result = {}
-    for kind, limit in [("new", 6), ("yesterday", 6), ("ongoing", 8)]:
+    # Keep the single mobile issue short. Reserve space for international picks.
+    global_slots = min(3, len(groups["overseas"]))
+    for kind, limit in [("new", 6), ("yesterday", 6), ("ongoing", 8), ("overseas", 3)]:
+        if kind != "overseas":
+            limit = min(limit, 12 - global_slots - len(result))
         group = groups[kind]
-        group.sort(
-            key=lambda item: (
-                (
-                    previous_order.get(item[1].get("entry"), 999)
-                    if kind == "yesterday"
-                    else 0
-                ),
-                priority(item[1]),
+
+        def rank(item):
+            row = item[1]
+            url = row.get("entry")
+            if kind == "yesterday":
+                return previous_order.get(url, 999), priority(row)
+            if kind == "new":
+                return priority(row)
+            return (
+                not row.get("cash", False),
+                not technical(row),
+                deadline(row)[0] > now + timedelta(days=3),
+                last_seen.get(url, ""),
+                priority(row),
             )
-        )
+
+        group.sort(key=rank)
         for k, r in group[:limit]:
             result[k] = dict(r, section=kind)
     return result
@@ -261,7 +288,7 @@ def card(row, web=False):
             else f'<strong style="font-size:13px;color:{color}">长按识别</strong>'
         )
         right = f"""<td style="width:90px;border:0 none!important;text-align:right;vertical-align:middle;padding:0"><img src="{path}" alt="赛事入口" style="width:86px;height:86px;display:inline-block;vertical-align:middle"/><p style="text-align:center;width:86px;margin:4px 0 0 auto;line-height:1.6">{caption}</p></td>"""
-    fresh = row.get("section", "new") == "new"
+    fresh = row.get("section", "new") == "new" or row.get("featured")
     bg = {
         "chart": "#fff5eb",
         "camera": "#f6f2ff",
@@ -288,10 +315,15 @@ def card(row, web=False):
         text = reward_line(row)
         text += f'<p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:#456163">{escape(clipped(who,54))}</p>'
         text += f'<p style="margin:0;font-size:13px;color:#48615d">{escape(label)}截止 · <span style="white-space:nowrap;color:#153d40;font-size:14px;font-weight:600">{escape(when)}</span></p>'
-    elif row.get("section") == "ongoing":
+    elif row.get("section") in ("ongoing", "overseas"):
         summary = one_sentence(row)
         text += f'<p style="margin:6px 0 0;font-size:14px;line-height:1.58;color:#395958">{escape(summary)}</p>'
         text += reward_line(row)
+        if row.get("overseas"):
+            text += (
+                f'<p style="margin:0;font-size:13px;color:#456163">{escape(who)}</p>'
+            )
+        text += f'<p style="margin:3px 0 0;font-size:13px;color:#456163">{escape(label)}截止 · {escape(when)}</p>'
         if cost:
             fee = "费用 " + cost[1] if cost[1] else cost[0]
             text += f'<p style="margin:0;font-size:13px;line-height:1.5;color:#456163">{escape(fee)}</p>'
@@ -309,21 +341,31 @@ def arrange(rows, now, edition=None):
     new = [r for r in items if r.get("section", "new") == "new"]
     yesterday = [r for r in items if r.get("section") == "yesterday"]
     ongoing = [r for r in items if r.get("section") == "ongoing"]
+    overseas = [r for r in items if r.get("section") == "overseas"]
     title, lead = headlines.select(items, now, edition.get("recent_titles", ()))
-    for section in (new, yesterday, ongoing):
+    if not new and lead:
+        return title, [lead] + [
+            r for r in yesterday + ongoing + overseas if r is not lead
+        ]
+    for section in (new, yesterday, ongoing, overseas):
         if lead in section:
             section.remove(lead)
             section.insert(0, lead)
             break
-    return title, new + yesterday + ongoing
+    return title, new + yesterday + ongoing + overseas
 
 
 def cards(rows, now, *, web=False, edition=None):
     edition = edition or {}
     title, items = arrange(rows, now, edition)
-    new = [r for r in items if r.get("section", "new") == "new"]
-    yesterday = [r for r in items if r.get("section") == "yesterday"]
-    ongoing = [r for r in items if r.get("section") == "ongoing"]
+    featured = []
+    if not any(r.get("section", "new") == "new" for r in items):
+        featured = [dict(items[0], featured=True)]
+    rest = items[len(featured) :]
+    new = [r for r in rest if r.get("section", "new") == "new"]
+    yesterday = [r for r in rest if r.get("section") == "yesterday"]
+    ongoing = [r for r in rest if r.get("section") == "ongoing"]
+    overseas = [r for r in rest if r.get("section") == "overseas"]
     bits = [
         f'<section style="font-size:15px;line-height:1.55;color:{INK};overflow-wrap:anywhere"><p style="font-size:13px;color:{TEAL};margin:10px 0 12px"><strong>比赛狗 / {now:%m.%d}</strong>　·　北京时间　·　长按识别二维码</p>'
     ]
@@ -331,21 +373,32 @@ def cards(rows, now, *, web=False, edition=None):
         bits.append(
             f'<p style="font-size:15px;line-height:1.65;margin:10px 0">{escape(edition["lead"])}</p>'
         )
+    highlight = "今日精选"
+    if featured:
+        if featured[0].get("overseas"):
+            highlight += " · 海外线上"
+        if deadline(featured[0])[0] <= now + timedelta(days=7):
+            highlight += " · 7 天内截止"
+    show_rules = True
     for label, group, bg, color in [
+        (highlight, featured, "#fff0e9", "#ab3f23"),
         ("今日新增", new, "#fff0e9", "#ab3f23"),
         ("昨日新增比赛", yesterday, "#edf6ff", "#286095"),
         ("正在进行", ongoing, "#e8f6f0", TEAL),
+        ("海外线上", overseas, "#edf6ff", "#6341a3"),
     ]:
         if not group:
-            if label == "昨日新增比赛":
-                bits.append(
-                    f'<section style="padding:0 10px;margin:22px 0 8px;color:{color};border-left:5px solid {color};font-size:17px"><strong>{label}</strong></section><p style="margin:0 0 14px;font-size:14px;color:#607169">昨日暂无通过核验的新增比赛。</p>'
-                )
             continue
         unit = edition.get("unit", "场") if label == "今日新增" else "场"
+        count = "" if label == highlight else f"　{len(group)} {unit}"
         bits.append(
-            f'<section style="padding:0 10px;margin:22px 0 12px;color:{color};border-left:5px solid {color};font-size:17px"><strong>{label}　{len(group)} {unit}</strong></section>'
+            f'<section style="padding:0 10px;margin:22px 0 12px;color:{color};border-left:5px solid {color};font-size:17px"><strong>{label}{count}</strong></section>'
         )
+        if show_rules and group[0].get("overseas"):
+            bits.append(
+                '<p style="font-size:13px;color:#536969">请按官网 Rules 核对参赛与领奖限制。</p>'
+            )
+            show_rules = False
         bits.extend(card(r, web) for r in group)
     if any(r.get("index") for r in items):
         bits.append("<p>部分线索来自黑客松.com（CC BY 4.0）</p>")
@@ -381,9 +434,10 @@ def preview(spec):
         r'<span style="white-space:nowrap">\1</span>',
         title,
     )
-    heading = heading.replace(
-        "黑客松", '<span style="white-space:nowrap">黑客松</span>'
-    )
+    for word in ("黑客松", "一等奖", "冠军"):
+        heading = heading.replace(
+            word, f'<span style="white-space:nowrap">{word}</span>'
+        )
     return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
 <style>body{{margin:0;background:#f3f5f4;color:{INK};font:16px/1.6 system-ui,sans-serif}}main{{max-width:540px;margin:auto;padding:24px 20px;background:white}}h1{{font-size:26px;line-height:1.35;font-weight:750;letter-spacing:-0.4px;margin:0 0 18px;text-wrap:balance}}@media(max-width:430px){{h1{{font-size:23px}}}}a{{color:{TEAL}}}</style>
 <main><h1>{heading}</h1>{article['content']}<a href="{escape(source_url)}" style="display:block;text-align:right;margin-top:18px;font-weight:bold">更多比赛，查看这里 ↗</a></main></html>"""
