@@ -76,6 +76,7 @@ class OnlineReview(TestCase):
         self.assertIn("今日精选 · 海外线上 · 7 天内截止", a["content"])
         self.assertIn("500 美元", a["content"])
         self.assertIn("成年选手", a["content"])
+        self.assertNotIn("请按官网 Rules", a["content"])
         self.assertNotIn("今日新增", a["content"])
         self.assertEqual(a["content"].count("<img "), 1)
 
@@ -128,6 +129,10 @@ class OnlineReview(TestCase):
         self.assertIn("今日精选", html.text)
         self.assertIn("正在进行", html.text)
         self.assertIn("海外线上", html.text)
+        for web in (True, False):
+            content = bulletin.cards(picked, self.now, web=web)["content"]
+            self.assertNotIn("请按官网 Rules", content)
+            self.assertIn("成年选手", content)
         self.assertNotIn("暂无", html.text)
         self.assertNotIn("新增", html.text)
         title, ordered = bulletin.arrange(picked, self.now)

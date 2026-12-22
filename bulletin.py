@@ -412,7 +412,6 @@ def cards(rows, now, *, web=False, edition=None):
             highlight += " · 海外线上"
         if deadline(featured[0])[0] <= now + timedelta(days=7):
             highlight += " · 7 天内截止"
-    show_rules = True
     for label, group, bg, color in [
         (highlight, featured, "#fff0e9", "#ab3f23"),
         ("今日新增", new, "#fff0e9", "#ab3f23"),
@@ -427,11 +426,6 @@ def cards(rows, now, *, web=False, edition=None):
         bits.append(
             f'<section style="padding:0 10px;margin:26px 0 14px;color:{color};border-left:5px solid {color};font-size:20px;line-height:1.4;font-weight:700"><strong>{label}{count}</strong></section>'
         )
-        if show_rules and group[0].get("overseas"):
-            bits.append(
-                '<p style="font-size:13px;color:#536969">请按官网 Rules 核对参赛与领奖限制。</p>'
-            )
-            show_rules = False
         bits.extend(card(r, web) for r in group)
     bits.append(
         f'<section style="margin:48px 0 0;padding:16px 12px 10px 16px;background:#e8f6f0;border-radius:14px;text-align:left;color:{TEAL}">'
