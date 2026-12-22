@@ -15,7 +15,9 @@ class Schedule(TestCase):
         for m, expected in [
             (459, "status"),
             (460, "prepare"),
-            (509, "prepare"),
+            (494, "prepare"),
+            (495, "draft"),
+            (509, "draft"),
             (510, "dispatch"),
             (524, "dispatch"),
             (525, "status"),

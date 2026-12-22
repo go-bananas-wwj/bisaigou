@@ -10,6 +10,7 @@
 !/pyproject.toml
 !/requirements.txt
 !/Makefile
+!/artwork_job.py
 !/atom_rules.py
 !/bisaigou_cli.py
 !/board.py

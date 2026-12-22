@@ -9,7 +9,7 @@ from urllib.parse import urlsplit
 from bs4 import BeautifulSoup
 import requests
 import home_network
-import board, daily, sync_studio
+import board, daily, sync_studio, artwork_job
 from broadcast import broadcast, previous, receipt, Pending, Hold
 from wechat import WeChatError
 from sources import CN
@@ -25,8 +25,10 @@ def send_window(now):
 
 
 def phase(now):
-    if 460 <= minute(now) < 510:
+    if artwork_job.OPEN <= minute(now) < artwork_job.CLOSE:
         return "prepare"
+    if artwork_job.CLOSE <= minute(now) < 510:
+        return "draft"
     if send_window(now):
         return "dispatch"
     return "status"
@@ -159,12 +161,12 @@ def guard(db, day, wx, article, actual, rows):
     )
 
 
-def prepare(day):
+def prepare(day, *, defer_draft=False):
     with closing(daily.database(daily.STATE / "ledger.sqlite")) as db:
         if previous(db, day):
             print("本期已有群发记录，不再采集")
             return
-    daily.run(day, True)
+    daily.run(day, True, defer_draft=defer_draft)
     path = daily.STATE / "catalogue.json"
     if not path.is_file() or not json.loads(path.read_text())["updated_at"].startswith(
         day
@@ -193,17 +195,25 @@ def run(action, expected_day=None):
             if action == "status" and not prior:
                 print("今天还未提交群发")
                 return
-            if not prior and action in ("prepare", "dispatch"):
+            if not prior and action in ("prepare", "draft", "dispatch"):
                 record = db.execute(
                     "SELECT status FROM issues WHERE day=?", (day,)
                 ).fetchone()
-                if action == "prepare" or not record or record[0] != "verified":
-                    prepare(day)
-                elif not sync_studio.current(
-                    json.loads((daily.STATE / "catalogue.json").read_text())
-                ):
-                    sync_studio.run()
                 if action == "prepare":
+                    prepare(day, defer_draft=True)
+                    return
+                path = daily.STATE / "catalogue.json"
+                if not record or not path.is_file():
+                    prepare(day)
+                else:
+                    data = json.loads(path.read_text())
+                    if not data["updated_at"].startswith(day):
+                        raise Hold("总表不是当日快照")
+                    if not sync_studio.current(data):
+                        prepare(day)
+                    elif record[0] != "verified":
+                        daily.run(day, True, synced=True)
+                if action == "draft":
                     return
                 if not send_window(datetime.now(CN)):
                     raise Hold("已超出自动发送窗口")

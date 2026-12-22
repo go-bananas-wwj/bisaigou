@@ -27,7 +27,7 @@ PALETTES = [
 ]
 
 
-def make_plan(spec, title):
+def lead_row(spec, title):
     dt = datetime.fromisoformat(spec["day"]).replace(tzinfo=CN)
     rows = spec["rows"]
     if not rows:
@@ -53,6 +53,11 @@ def make_plan(spec, title):
     )
     if row is None:
         row = next((r for r in rows if headlines.subject(r) in title), rows[0])
+    return row
+
+
+def make_plan(spec, title):
+    row = lead_row(spec, title)
     name = headlines.subject(row)
     task = row.get("task", "")
     deadline = datetime.fromisoformat(row["next_at"]).astimezone(CN)
@@ -165,7 +170,7 @@ def _rgb(hexcolor):
     return tuple(bytes.fromhex(hexcolor.lstrip("#")))
 
 
-def draw(plan, path):
+def draw(plan, path, *, artwork=None):
     from PIL import Image, ImageDraw, ImageFont
 
     day = date.fromisoformat(plan["day"])
@@ -249,7 +254,9 @@ def draw(plan, path):
     assets = Path(
         os.getenv("BISAIGOU_ART_DIR") or Path.home() / ".local/share/bisaigou-brand"
     )
-    file = assets / (theme + ".png")
+    file = Path(artwork) if artwork is not None else assets / (theme + ".png")
+    if artwork is not None and not file.is_file():
+        raise ValueError("本期插画不存在")
     if not file.is_file():
         file = assets / "trophy.png"
     if file.is_file():

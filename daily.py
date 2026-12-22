@@ -260,7 +260,7 @@ def collect_for_issue(db, now):
     return events
 
 
-def run(day, submit, scan_only=False):
+def run(day, submit, scan_only=False, *, defer_draft=False, synced=False):
     STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
     with (
         (STATE / "daily.lock").open("a") as lock,
@@ -444,6 +444,7 @@ def run(day, submit, scan_only=False):
         print("预览", save_preview(day, draft), flush=True)
         if (
             submit
+            and not synced
             and (STATE / "catalogue.json").exists()
             and day == now.date().isoformat()
         ):
@@ -453,6 +454,9 @@ def run(day, submit, scan_only=False):
                 if os.getenv("BISAIGOU_MASS") == "enabled":
                     raise
                 print(f"总表同步失败，请核查：{error}", file=sys.stderr)
+        if defer_draft:
+            print("当日选题和备用封面已就绪，稍后再上传草稿", day)
+            return
         if submit:
             spec = db.execute(
                 "SELECT spec FROM brief_inputs WHERE day=?", (day,)
@@ -460,6 +464,14 @@ def run(day, submit, scan_only=False):
             if spec and not json.loads(spec[0])["rows"]:
                 print("无符合条件的赛事，已跳过空稿", day)
                 return
+            print(
+                "封面来源",
+                (
+                    "当日 GPT 插画"
+                    if (cover_path.parent / "fallback.jpg").is_file()
+                    else "本地素材"
+                ),
+            )
             deliver(db, day, draft, cover_path, asset_root=STATE / "issues" / day)
             print("微信草稿已核验", day)
 

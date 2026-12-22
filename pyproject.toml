@@ -25,7 +25,7 @@ bisaigou-search = "search_contests:main"
 [tool.setuptools]
 packages = ["bisaigou_site", "longform"]
 py-modules = [
- "atom_rules","bisaigou_cli","board","broadcast","bulletin","competition_feeds",
+ "artwork_job","atom_rules","bisaigou_cli","board","broadcast","bulletin","competition_feeds",
  "competition_profile","covers","daily","demo_data","entry_art","headlines",
  "home_network","illustrated","open_contests","overseas","publisher","search_contests",
  "sources","sync_studio","tech_events","wechat"
