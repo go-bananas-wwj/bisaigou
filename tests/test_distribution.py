@@ -183,3 +183,23 @@ class DistributionTests(unittest.TestCase):
             file = bulletin.artwork(row)[2]
             self.assertEqual((old / file).read_bytes(), (new / file).read_bytes())
             self.assertEqual(len(list(new.rglob("*.jpg"))), 1)
+
+    def test_ongoing_reward_uses_the_current_contest_and_separates_fees(self):
+        r = dict(
+            self.rows[3],
+            section="ongoing",
+            award="每赛道一等奖为价值 5,000 元的 Token，非现金",
+            prize="一等奖为等值 5,000 元的 Token",
+            venue="线上，费用 50 元/人",
+        )
+        for web in (False, True):
+            html = BeautifulSoup(bulletin.card(r, web=web), "html.parser")
+            rewards = html.select('p[style*="#b52b20"] strong')
+            self.assertEqual(len(rewards), 1)
+            self.assertEqual(rewards[0].text, "一等奖为等值 5,000 元的 Token（非现金）")
+            self.assertNotIn("费用", rewards[0].text)
+            self.assertIn("费用 50 元/人", html.get_text())
+            self.assertEqual(len(html.select("img")), 1)
+        self.assertEqual(bulletin.reward_line({"award": ""}), "")
+        self.assertIn("代金券", bulletin.reward_line({"award": "获 100 元代金券"}))
+        self.assertNotIn("<script>", bulletin.reward_line({"prize": "<script>"}))

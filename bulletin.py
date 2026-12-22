@@ -205,6 +205,19 @@ def one_sentence(row):
     )
 
 
+def reward_line(row):
+    """One consistent benefit line; keep non-cash rewards explicitly labeled."""
+    full = (row.get("award") or "").strip()
+    value = (row.get("editor_prize") or row.get("prize") or full).strip()
+    if not value:
+        return ""
+    if "非现金" in full and "非现金" not in value:
+        value += "（非现金）"
+    if "月度仿真榜前六名" in full and "真机任务优胜奖" in full:
+        value = "月度仿真榜前 6 名获奖，另设真机任务奖"
+    return f'<p style="margin:7px 0 5px;font-size:16px;line-height:1.42;font-weight:700;color:#b52b20"><strong>{escape(value)}</strong></p>'
+
+
 def card(row, web=False):
     dt, label, _ = deadline(row)
     label = {"registration": "报名", "submission": "投稿", "final": "赛程"}[
@@ -272,15 +285,16 @@ def card(row, web=False):
             and "显存" not in intro
         ):
             heading += f'<p style="font-size:13px;line-height:1.5;color:#425958;margin:0 0 4px">{escape(row["stage"])}</p>'
-        text = ""
-        text += f'<p style="margin:0 0 8px;font-size:16px;line-height:1.42;font-weight:700;color:#a83c1e"><strong>{escape(row.get("editor_prize",row.get("prize") or reward(row)))}</strong></p>'
+        text = reward_line(row)
         text += f'<p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:#456163">{escape(clipped(who,54))}</p>'
         text += f'<p style="margin:0;font-size:13px;color:#48615d">{escape(label)}截止 · <span style="white-space:nowrap;color:#153d40;font-size:14px;font-weight:600">{escape(when)}</span></p>'
     elif row.get("section") == "ongoing":
         summary = one_sentence(row)
+        text += f'<p style="margin:6px 0 0;font-size:14px;line-height:1.58;color:#395958">{escape(summary)}</p>'
+        text += reward_line(row)
         if cost:
-            summary += " " + ("费用 " + cost[1] if cost[1] else cost[0]) + "。"
-        text += f'<p style="margin:7px 0 0;font-size:14px;line-height:1.58;color:#395958">{escape(summary)}</p>'
+            fee = "费用 " + cost[1] if cost[1] else cost[0]
+            text += f'<p style="margin:0;font-size:13px;line-height:1.5;color:#456163">{escape(fee)}</p>'
     elif web and art:
         return f'<p style="padding:14px 12px;margin:8px 0;background:{bg};border-radius:12px"><a style="display:block;font-size:18px;line-height:1.4;text-decoration:none;color:{TEAL}" href="{escape(url)}"><strong>{escape(display_name(row))}</strong>　↗</a></p>'
     return f'<section style="padding:16px 14px 15px 16px;background:{bg};border-radius:14px;margin:14px 0">{heading}<table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:6px 4px 0 0;vertical-align:middle">{text}</td>{right}</tr></tbody></table></section>'
