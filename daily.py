@@ -85,10 +85,6 @@ def article(rows, now):
     body.append(
         f'<p>点击文末「阅读原文」查看<a href="{board.PUBLIC_URL}">全部进行中的比赛</a>，可按截止时间和参赛状态筛选。</p>'
     )
-    if any(row["index"] for row in rows.values()):
-        body.append(
-            "<p>部分线索来自黑客松.com（https://黑客松.com，CC BY 4.0），由比赛狗筛选并核对主办方。</p>"
-        )
     return {
         "title": title,
         "author": "比赛狗",

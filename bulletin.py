@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import os, subprocess, sys, hashlib, shutil
 import board
+import covers
 import headlines
 from sources import CN
 
@@ -321,7 +322,7 @@ def card(row, web=False):
     return f'<section style="padding:16px 14px 15px 16px;background:{bg};border-radius:14px;margin:14px 0;text-align:left"><table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:0 10px 0 0;text-align:left;vertical-align:top">{text}</td>{right}</tr></tbody></table></section>'
 
 
-def arrange(rows, now, edition=None):
+def _layout(rows, now, edition=None):
     """Keep cover choice, rendered sections and verification QR order in sync."""
     edition = edition or {}
     if not rows:
@@ -333,20 +334,59 @@ def arrange(rows, now, edition=None):
     overseas = [r for r in items if r.get("section") == "overseas"]
     title, lead = headlines.select(items, now, edition.get("recent_titles", ()))
     if not new and lead:
-        return title, [lead] + [
-            r for r in yesterday + ongoing + overseas if r is not lead
-        ]
+        return (
+            title,
+            lead,
+            [lead] + [r for r in yesterday + ongoing + overseas if r is not lead],
+        )
     for section in (new, yesterday, ongoing, overseas):
         if lead in section:
             section.remove(lead)
             section.insert(0, lead)
             break
-    return title, new + yesterday + ongoing + overseas
+    return title, lead, new + yesterday + ongoing + overseas
+
+
+def arrange(rows, now, edition=None):
+    title, _, items = _layout(rows, now, edition)
+    return title, items
+
+
+def share_digest(lead, count):
+    """Add facts not repeated by the headline. Keep the chat summary short."""
+    when = deadline(lead)[0]
+    kind = {"registration": "报名", "submission": "投稿", "final": "本阶段"}[
+        lead["next_kind"]
+    ]
+    if not lead.get("date_only") and when.time() == datetime.min.time():
+        when -= timedelta(days=1)
+        end = f"{when.month} 月 {when.day} 日 24:00 {kind}截止"
+    else:
+        end = f"{when.month} 月 {when.day} 日{kind}截止"
+    if "锁队" in (lead.get("venue") or "") and kind == "报名":
+        end = f"{when.month} 月 {when.day} 日锁队"
+    audience = lead.get("audience") or ""
+    size = re.search(r"(\d+)\s*[-–—~至]\s*(\d+)\s*人", audience)
+    if "限" in audience and "在校生" in audience:
+        who = "限在校生"
+    elif size:
+        who = f"{size[1]}–{size[2]} 人组队"
+    elif "个人赛" in audience or "单人投稿" in audience or "个人实名参赛" in audience:
+        who = "个人参赛"
+    elif lead.get("overseas"):
+        who = "海外线上赛"
+    elif "前 3 张免费" in (lead.get("venue") or ""):
+        who = "前 3 张免费"
+    else:
+        who = ""
+    summary = (who + "，" if who else "") + end + "。"
+    extra = f"附 {count} 个参赛入口。" if count > 1 else "内附参赛入口。"
+    return summary + extra if len(summary + extra) <= 34 else summary
 
 
 def cards(rows, now, *, web=False, edition=None):
     edition = edition or {}
-    title, items = arrange(rows, now, edition)
+    title, lead, items = _layout(rows, now, edition)
     featured = []
     if not any(r.get("section", "new") == "new" for r in items):
         featured = [dict(items[0], featured=True)]
@@ -385,7 +425,7 @@ def cards(rows, now, *, web=False, edition=None):
         unit = edition.get("unit", "场") if label == "今日新增" else "场"
         count = "" if label == highlight else f"　{len(group)} {unit}"
         bits.append(
-            f'<section style="padding:0 10px;margin:22px 0 12px;color:{color};border-left:5px solid {color};font-size:17px"><strong>{label}{count}</strong></section>'
+            f'<section style="padding:0 10px;margin:26px 0 14px;color:{color};border-left:5px solid {color};font-size:20px;line-height:1.4;font-weight:700"><strong>{label}{count}</strong></section>'
         )
         if show_rules and group[0].get("overseas"):
             bits.append(
@@ -393,12 +433,8 @@ def cards(rows, now, *, web=False, edition=None):
             )
             show_rules = False
         bits.extend(card(r, web) for r in group)
-    if any(r.get("index") for r in items):
-        bits.append(
-            '<p style="margin:16px 0 0;font-size:13px;color:#60746f">部分线索来自黑客松.com（CC BY 4.0）</p>'
-        )
     bits.append(
-        f'<section style="margin:20px 0 0;padding:16px 12px 10px 16px;background:#e8f6f0;border-radius:14px;text-align:left;color:{TEAL}">'
+        f'<section style="margin:48px 0 0;padding:16px 12px 10px 16px;background:#e8f6f0;border-radius:14px;text-align:left;color:{TEAL}">'
         '<p style="margin:0 0 6px;font-size:22px;line-height:1.4;font-weight:700;text-align:left"><strong>查看全部进行中的比赛</strong></p>'
         '<p style="margin:0;font-size:17px;line-height:1.5;font-weight:600;text-align:left">'
         '<strong style="display:inline-block;vertical-align:middle;font-size:32px;line-height:1.1;margin-right:8px;font-family:Apple Symbols,Arial Unicode MS,DejaVu Sans,sans-serif">↙</strong>'
@@ -408,10 +444,9 @@ def cards(rows, now, *, web=False, edition=None):
     return dict(
         title=title,
         author="比赛狗",
-        digest=edition.get(
-            "digest", clipped(" · ".join(display_name(r) for r in items), 95)
-        ),
+        digest=edition.get("digest") or share_digest(lead or items[0], len(items)),
         content="".join(bits),
+        **covers.CROP_FIELDS,
         content_source_url=board.issue_url(items),
     )
 

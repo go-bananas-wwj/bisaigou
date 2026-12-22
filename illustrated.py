@@ -116,10 +116,6 @@ def format_issue(db, day, draft, state):
         body.append(
             f'<p style="margin:0"><img src="brief/{name}" alt="{html.escape(p["name"],quote=True)}" style="display:block;width:100%;height:auto" /></p>'
         )
-    if any(r.get("index") for r in rows):
-        body.append(
-            "<p>部分线索来自黑客松.com（https://黑客松.com，CC BY 4.0），已回查官方规则。</p>"
-        )
     body.append(
         f'<p>点击「阅读原文」查看<a href="{board.PUBLIC_URL}">比赛狗 · 魔搭赛事总表</a>。</p>'
     )

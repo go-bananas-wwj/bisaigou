@@ -10,6 +10,13 @@ import headlines
 from sources import CN
 
 W, H = 1504, 640
+# WeChat uses normalized coordinates with at most six decimal places.
+# A single upload supplies both the feed banner and the square chat image.
+SQUARE_LEFT = W - H
+CROP_FIELDS = {
+    "pic_crop_235_1": "0_0_1_1",
+    "pic_crop_1_1": f"{SQUARE_LEFT / W:.6f}_0_1_1",
+}
 PALETTES = [
     ("#081748", "#224dc4", "#ffcf44", "#6bedff"),
     ("#071f30", "#006c67", "#fbda53", "#65ffcc"),
@@ -234,11 +241,11 @@ def draw(plan, path):
     label("比赛狗", 106, 80, 130, 38, base)
     label(day.strftime("%m.%d"), 293, 81, 143, 38, "white")
     d.line((441, 62, 441, 102), fill=(*_rgb(sub), 185), width=3)
-    label(plan["tag"], 472, 82, 474, 36, sub)
-    label(plan["top"], 72, 221, 790, 116, "white", 1)
-    label(plan["bottom"], 72, 380, 805, 143, accent, 1)
+    label(plan["tag"], 472, 82, SQUARE_LEFT - 488, 36, sub)
+    label(plan["top"], 72, 221, SQUARE_LEFT - 88, 116, "white", 1)
+    label(plan["bottom"], 72, 380, SQUARE_LEFT - 88, 143, accent, 1)
     d.rounded_rectangle((74, 501, 84, 559), 5, fill=sub)
-    label(plan["strap"], 111, 530, 750, 51, "white")
+    label(plan["strap"], 111, 530, SQUARE_LEFT - 127, 51, "white")
     assets = Path(
         os.getenv("BISAIGOU_ART_DIR") or Path.home() / ".local/share/bisaigou-brand"
     )
@@ -248,8 +255,12 @@ def draw(plan, path):
     if file.is_file():
         with Image.open(file) as source:
             art = source.convert("RGBA")
-            art.thumbnail((647, 617), Image.Resampling.LANCZOS)
-            im.paste(art, (1183 - art.width // 2, H - art.height), art.getchannel("A"))
+            art.thumbnail((H - 16, H - 23), Image.Resampling.LANCZOS)
+            im.paste(
+                art,
+                (SQUARE_LEFT + (H - art.width) // 2, H - art.height),
+                art.getchannel("A"),
+            )
     else:
         # Fully offline public edition: a tournament ticket and its date.
         d.rounded_rectangle((955, 111, 1415, 535), 48, fill=accent)

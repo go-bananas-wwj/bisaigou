@@ -28,6 +28,25 @@ class MissingWeChatSecret(WeChatError):
     """Local image proof is ready; wait for the account owner to configure the key."""
 
 
+def verify_share_settings(article, actual):
+    """New templates specify both crops. Keep archived drafts compatible."""
+    crops = (article.get("pic_crop_235_1"), article.get("pic_crop_1_1"))
+    if not any(crops):
+        return
+    if not article.get("digest") or article["digest"] != actual.get("digest"):
+        raise WeChatError("转发摘要读回不一致")
+    try:
+        areas = actual["cover_info"]["crop_percent_list"]
+        by_ratio = {item["ratio"]: item for item in areas}
+        for ratio, crop in zip(("2.35_1", "1_1"), crops):
+            box = by_ratio[ratio]
+            observed = tuple(round(float(box[k]), 6) for k in ("x1", "y1", "x2", "y2"))
+            if observed != tuple(map(float, crop.split("_"))):
+                raise ValueError
+    except (AttributeError, KeyError, TypeError, ValueError, OverflowError):
+        raise WeChatError("微信读回的横版封面或方形转发图裁剪范围不符") from None
+
+
 class WeChat:
     def __init__(self):
         appid = os.getenv("WECHAT_APPID", "")
@@ -158,6 +177,7 @@ class WeChat:
             and items[0].get("content_source_url") != article["content_source_url"]
         ):
             raise WeChatError("微信草稿的阅读原文入口未通过读回校验")
+        verify_share_settings(article, items[0])
         expected_html = BeautifulSoup(article["content"], "html.parser")
         actual_html = BeautifulSoup(items[0]["content"], "html.parser")
 
