@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bisaigou"
+version = "1.0.0"
+description = "赛事发现、主办方核验、微信日报和静态赛事库"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+dependencies = [
+ "requests>=2.31,<3", "beautifulsoup4>=4.12,<5", "Pillow>=10,<13",
+ "qrcode>=8,<9", "zxing-cpp>=2.3,<4", "tzdata; platform_system == 'Windows'"
+]
+[project.optional-dependencies]
+studio = ["modelscope-hub==0.7.3","dulwich==0.25.2","urllib3>=2,<3"]
+print = ["playwright>=1.55,<2","pypdf>=5,<7","jinja2>=3,<4"]
+[project.scripts]
+bisaigou = "bisaigou_cli:main"
+bisaigou-site = "bisaigou_site.build:main"
+bisaigou-search = "search_contests:main"
+
+[tool.setuptools]
+packages = ["bisaigou_site", "longform"]
+py-modules = [
+ "atom_rules","bisaigou_cli","board","broadcast","bulletin","competition_feeds",
+ "competition_profile","covers","daily","demo_data","entry_art","headlines",
+ "home_network","illustrated","open_contests","publisher","search_contests",
+ "sources","sync_studio","tech_events","wechat"
+]
+include-package-data = false
+[tool.setuptools.package-dir]
+bisaigou_site = "web"
+[tool.setuptools.package-data]
+bisaigou_site = ["catalogue.css","catalogue.js","layout.html","lucide.svg","ICONS-LICENSE.txt"]
+longform = ["*.css","templates/*.css","templates/*.html"]

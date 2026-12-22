@@ -1,0 +1,25 @@
+[Unit]
+Description=比赛狗每日一次采集、备稿和定时群发
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=25min
+StartLimitBurst=4
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/bisaigou
+Environment=TZ=Asia/Shanghai
+Environment=PYTHONDONTWRITEBYTECODE=1
+EnvironmentFile=%h/.config/bisaigou/network.env
+EnvironmentFile=%h/.config/bisaigou/render.env
+EnvironmentFile=%h/.config/bisaigou/catalog.env
+EnvironmentFile=%h/.config/bisaigou/modelscope.env
+EnvironmentFile=%h/.config/bisaigou/wechat.env
+EnvironmentFile=-%h/.config/bisaigou/publish.env
+ExecStart=%h/.local/share/bisaigou-runner/bin/python -u %h/bisaigou/publisher.py auto
+TimeoutStartSec=35min
+Restart=on-failure
+RestartPreventExitStatus=78
+RestartSec=3min
+UMask=0077
+NoNewPrivileges=true

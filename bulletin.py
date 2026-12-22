@@ -1,0 +1,353 @@
+"""Deterministic WeChat edition from verified rows. No network or model calls."""
+
+from datetime import datetime, timedelta
+
+from html import escape
+import json
+from pathlib import Path
+import re
+import os, subprocess, sys, hashlib
+import board
+import headlines
+from sources import CN
+
+INK = "#152e35"
+TEAL = "#006e60"
+LABELS = {"registration": "报名截止", "submission": "作品截止", "final": "赛程节点"}
+
+
+def deadline(row):
+    dt = datetime.fromisoformat(row["next_at"]).astimezone(CN)
+    label = LABELS[row["next_kind"]]
+    if (
+        row.get("registration")
+        and row["registration"] == row.get("submission") == row["next_at"]
+    ):
+        label = "报名、提交同日截止"
+    when = f"{dt.year} 年 {dt.month} 月 {dt.day} 日"
+    if not row.get("date_only"):
+        when += dt.strftime(" %H:%M")
+    return dt, label, when
+
+
+def clipped(value, limit):
+    return value if len(value) <= limit else value[: limit - 1] + "…"
+
+
+def display_name(r):
+    if r.get("title"):
+        return r["title"]
+
+    name = re.sub(r"^20\d\d年(?:第[一二三四五六七八九十]+届)?", "", r["name"])
+    return re.sub(r"^.*?「激励需求」", "", name)
+
+
+def reward(r):
+    value = r.get("award") or ""
+    amounts = re.findall(r"每题 (\d+(?:\.\d+)?) 万元", value)
+    if len(amounts) == 2 and "税前" in value and "最优团队" in value:
+        return f"单题最高 {max(amounts,key=float)} 万元（税前）"
+    if "专属积分" in value and "兑换奖品" in value:
+        return "月榜积分可换奖品"
+    return clipped(value, 32)
+
+
+def category(row):
+    if row.get("art") == "map":
+        return "chart"
+    if row.get("art") == "build":
+        return "camera"
+    if row.get("focus") == "图纸矢量化":
+        return "book"
+    name = row["name"]
+    for pattern, icon in [
+        (
+            r"计算机|编程|算法|算子|人工智能|黑客松|机器学习|开源|机器人|大模型|\bAI\b|hackathon",
+            "chip",
+        ),
+        ("摄影|影像", "camera"),
+        ("翻译|写作|英语|文学|征文", "book"),
+        ("营销|商业|创业|金融", "chart"),
+    ]:
+        if re.search(pattern, name, re.I):
+            return icon
+    return "cup"
+
+
+def priority(row):
+    tech = (
+        bool(
+            {"AI / 大模型", "软件开发", "算法 / 数据", "硬件 / 机器人", "网络安全"}
+            & set(row.get("tracks", []))
+        )
+        or category(row) == "chip"
+        or row.get("hackathon", False)
+    )
+    return (
+        row.get("editor_order", 100),
+        not row.get("domestic", False),
+        not tech,
+        not row.get("cash", False),
+        deadline(row)[0],
+        row["name"],
+    )
+
+
+def artwork(row):
+    url = board.safe_url(row.get("official") or row.get("entry"))
+    if not url:
+        return None
+    icon = category(row)
+    tag = hashlib.sha256((icon + url).encode()).hexdigest()[:20]
+    return url, icon, f"entries/{tag}.jpg"
+
+
+BANNER = "entries/" + hashlib.sha256(b"spaniel1").hexdigest()[:20] + ".jpg"
+
+
+def prepare(rows, root):
+    jobs = [a for r in rows if (a := artwork(r)) and not (root / a[2]).exists()]
+    if not (root / BANNER).exists():
+        jobs.append(("", "banner", BANNER))
+    if jobs:
+        subprocess.run(
+            [
+                os.getenv("BISAIGOU_RENDER_PYTHON", sys.executable),
+                str(Path(__file__).with_name("entry_art.py")),
+                str(root),
+            ],
+            input=json.dumps(jobs),
+            text=True,
+            check=True,
+            timeout=90,
+        )
+
+
+def pick(rows, fresh, now, previous=()):
+    active = {
+        k: v
+        for k, v in rows.items()
+        if not v.get("listing_only")
+        and v.get("domestic") is not False
+        and v["status"] in ("可报名", "可投稿")
+        and deadline(v)[0] > now
+        and re.search(r"奖|积分|元|金牌|银牌|铜牌|USD|[$¥€]", v.get("award") or "")
+        and not re.search(r"无奖|暂无|待定|未公布|未确认", v["award"])
+    }
+    # A previous issue_day suppresses a second full write-up, not the recap.
+    today = now.astimezone(CN).date()
+    yesterday = (today - timedelta(days=1)).isoformat()
+    previous_order = {url: n for n, url in enumerate(previous)}
+    groups = {"new": [], "yesterday": [], "ongoing": []}
+    for k, r in active.items():
+        seen = r.get("first_verified")
+        # Once an issue exists, recall its actual new picks. Other still-open
+        # entries (including yesterday's carry-overs) belong in the short list.
+        if seen == yesterday and (
+            not previous_order or r.get("entry") in previous_order
+        ):
+            kind = "yesterday"
+        elif k in fresh and (not seen or seen == today.isoformat()):
+            kind = "new"
+        else:
+            kind = "ongoing"
+        groups[kind].append((k, r))
+    result = {}
+    for kind, limit in [("new", 6), ("yesterday", 6), ("ongoing", 8)]:
+        group = groups[kind]
+        group.sort(
+            key=lambda item: (
+                (
+                    previous_order.get(item[1].get("entry"), 999)
+                    if kind == "yesterday"
+                    else 0
+                ),
+                priority(item[1]),
+            )
+        )
+        for k, r in group[:limit]:
+            result[k] = dict(r, section=kind)
+    return result
+
+
+def one_sentence(row):
+    """Use the organizer description; never generate a new claim."""
+    task = row.get("editor_intro") or row.get("task") or ""
+    sentence = re.split(r"[。！？\n]", task.strip())[0].strip(" ，；")
+    if sentence.startswith(row["name"] + " · "):
+        sentence = sentence.split(" · ", 1)[1]
+    if len(sentence) > 46:
+        head = sentence[:46]
+        boundary = max(head.rfind(k) for k in ("，", "；", "、"))
+        sentence = head[:boundary] if boundary >= 20 else head.rstrip() + "…"
+    return sentence + (
+        "。" if sentence and not sentence.endswith(("…", "!", "?", ".")) else ""
+    )
+
+
+def card(row, web=False):
+    dt, label, _ = deadline(row)
+    label = {"registration": "报名", "submission": "投稿", "final": "赛程"}[
+        row["next_kind"]
+    ]
+    if row.get("registration") and row["registration"] == row.get("submission"):
+        label = "报名及提交"
+    when = dt.strftime("%m/%d")
+    if not row.get("date_only"):
+        when += dt.strftime(" %H:%M")
+    else:
+        when += "（时刻未公布）"
+    who = row.get("audience", "")
+    if "NVIDIA GPU" in who and "昇腾 A5" in who:
+        who = "1–3 人 · 需 NVIDIA GPU 或昇腾 A5"
+    elif "先报名再组队" in who:
+        who = who.split("，先报名")[0]
+    elif "面向公众，限" in who:
+        who = who.replace("面向公众，限", "公众 · 限")
+    venue = row.get("venue", "")
+    cost = re.search(r"费用 ([\d.]+ 元/人)|前 \d+ 张免费", venue)
+    if cost:
+        who += " · " + ("费用 " + cost[1] if cost[1] else cost[0])
+    who = row.get("editor_who", who)
+    label = row.get("editor_label", label)
+    when = row.get("editor_time", when)
+    art = artwork(row)
+    right = ""
+    if art:
+        url, icon, path = art
+        color = {
+            "chart": "#ad442c",
+            "chip": TEAL,
+            "book": "#23618c",
+            "camera": "#6740ab",
+            "cup": "#905014",
+        }[icon]
+        caption = (
+            f'<a href="{escape(url)}" style="color:{color};font-size:13px;text-decoration:none"><strong>官方入口 ↗</strong></a>'
+            if web
+            else f'<strong style="font-size:13px;color:{color}">长按识别</strong>'
+        )
+        right = f"""<td style="width:90px;border:0 none!important;text-align:right;vertical-align:middle;padding:0"><img src="{path}" alt="赛事入口" style="width:86px;height:86px;display:inline-block;vertical-align:middle"/><p style="text-align:center;width:86px;margin:4px 0 0 auto;line-height:1.6">{caption}</p></td>"""
+    fresh = row.get("section", "new") == "new"
+    bg = {
+        "chart": "#fff5eb",
+        "camera": "#f6f2ff",
+        "book": "#edf6ff",
+        "chip": "#eef8f3",
+        "cup": "#fff8e8",
+    }[category(row)]
+    heading = ""
+    name_size = 21 if fresh else 18
+    text = f'<p style="margin:0;font-size:{name_size}px;line-height:1.32;font-weight:750;letter-spacing:-0.3px;color:#112e33"><strong>{escape(display_name(row))}</strong></p>'
+    if fresh:
+        intro = one_sentence(row)
+        byline = row.get("short_host") or row.get("organizer", "")
+        if byline:
+            text += f'<p style="font-size:12px;font-weight:400;line-height:1.5;margin:4px 0 9px;color:#576b6c">{escape(row.get("host_label","主办"))} · {escape(byline)}</p>'
+        heading = text
+        heading += f'<p style="font-size:15px;line-height:1.58;margin:0 0 7px;color:#263f44">{escape(intro)}</p>'
+        if (
+            "每队独享" in (row.get("stage") or "")
+            and "显存" in row["stage"]
+            and "显存" not in intro
+        ):
+            heading += f'<p style="font-size:13px;line-height:1.5;color:#425958;margin:0 0 4px">{escape(row["stage"])}</p>'
+        text = ""
+        text += f'<p style="margin:0 0 8px;font-size:16px;line-height:1.42;font-weight:700;color:#a83c1e"><strong>{escape(row.get("editor_prize",row.get("prize") or reward(row)))}</strong></p>'
+        text += f'<p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:#456163">{escape(clipped(who,54))}</p>'
+        text += f'<p style="margin:0;font-size:13px;color:#48615d">{escape(label)}截止 · <span style="white-space:nowrap;color:#153d40;font-size:14px;font-weight:600">{escape(when)}</span></p>'
+    elif row.get("section") == "ongoing":
+        summary = one_sentence(row)
+        if cost:
+            summary += " " + ("费用 " + cost[1] if cost[1] else cost[0]) + "。"
+        text += f'<p style="margin:7px 0 0;font-size:14px;line-height:1.58;color:#395958">{escape(summary)}</p>'
+    elif web and art:
+        return f'<p style="padding:14px 12px;margin:8px 0;background:{bg};border-radius:12px"><a style="display:block;font-size:18px;line-height:1.4;text-decoration:none;color:{TEAL}" href="{escape(url)}"><strong>{escape(display_name(row))}</strong>　↗</a></p>'
+    return f'<section style="padding:16px 14px 15px 16px;background:{bg};border-radius:14px;margin:14px 0">{heading}<table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:6px 4px 0 0;vertical-align:middle">{text}</td>{right}</tr></tbody></table></section>'
+
+
+def cards(rows, now, *, web=False, edition=None):
+    edition = edition or {}
+    if not rows:
+        raise ValueError("没有可展示的赛事")
+    items = sorted(rows.values(), key=priority)
+    new = [r for r in items if r.get("section", "new") == "new"]
+    yesterday = [r for r in items if r.get("section") == "yesterday"]
+    ongoing = [r for r in items if r.get("section") == "ongoing"]
+    title = headlines.choose(items, now, edition.get("recent_titles", ()))
+    bits = [
+        f'<section style="font-size:15px;line-height:1.55;color:{INK};overflow-wrap:anywhere"><img src="{BANNER}" alt="比赛狗" style="display:block;width:100%;border-radius:14px"/><p style="font-size:13px;color:{TEAL};margin:10px 0 12px"><strong>比赛狗 / {now:%m.%d}</strong>　·　北京时间　·　长按识别二维码</p>'
+    ]
+    if edition.get("lead"):
+        bits.append(
+            f'<p style="font-size:15px;line-height:1.65;margin:10px 0">{escape(edition["lead"])}</p>'
+        )
+    for label, group, bg, color in [
+        ("今日新增", new, "#fff0e9", "#ab3f23"),
+        ("昨日新增比赛", yesterday, "#edf6ff", "#286095"),
+        ("正在进行", ongoing, "#e8f6f0", TEAL),
+    ]:
+        if not group:
+            if label == "昨日新增比赛":
+                bits.append(
+                    f'<section style="padding:0 10px;margin:22px 0 8px;color:{color};border-left:5px solid {color};font-size:17px"><strong>{label}</strong></section><p style="margin:0 0 14px;font-size:14px;color:#607169">昨日暂无通过核验的新增比赛。</p>'
+                )
+            continue
+        unit = edition.get("unit", "场") if label == "今日新增" else "场"
+        bits.append(
+            f'<section style="padding:0 10px;margin:22px 0 12px;color:{color};border-left:5px solid {color};font-size:17px"><strong>{label}　{len(group)} {unit}</strong></section>'
+        )
+        bits.extend(card(r, web) for r in group)
+    if any(r.get("index") for r in items):
+        bits.append("<p>部分线索来自黑客松.com（CC BY 4.0）</p>")
+    if not web:
+        bits.append(
+            f'<p style="font-size:14px;color:{TEAL};text-align:right;margin:18px 0 0"><strong>更多比赛，查看这里 ↓</strong><br/><span style="font-size:13px;color:#546c65">点击文末「阅读原文」打开赛事总表</span></p>'
+        )
+    bits.append("</section>")
+    return dict(
+        title=title,
+        author="比赛狗",
+        digest=edition.get(
+            "digest", clipped(" · ".join(display_name(r) for r in items), 95)
+        ),
+        content="".join(bits),
+        content_source_url=board.PUBLIC_URL,
+    )
+
+
+def preview(spec):
+    article = cards(
+        dict(enumerate(spec["rows"])),
+        datetime.fromisoformat(spec["day"]).replace(tzinfo=CN),
+        web=True,
+        edition=spec.get("edition"),
+    )
+    title = escape(article["title"])
+    source_url = (
+        board.safe_url(spec.get("catalogue_url")) or article["content_source_url"]
+    )
+    heading = re.sub(
+        r"(\d[\d.,]* +(?:万?美元|万?元)(?:和显卡)?)",
+        r'<span style="white-space:nowrap">\1</span>',
+        title,
+    )
+    heading = heading.replace(
+        "黑客松", '<span style="white-space:nowrap">黑客松</span>'
+    )
+    return f"""<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>{title}</title>
+<style>body{{margin:0;background:#f3f5f4;color:{INK};font:16px/1.6 system-ui,sans-serif}}main{{max-width:540px;margin:auto;padding:24px 20px;background:white}}h1{{font-size:26px;line-height:1.35;font-weight:750;letter-spacing:-0.4px;margin:0 0 18px;text-wrap:balance}}@media(max-width:430px){{h1{{font-size:23px}}}}a{{color:{TEAL}}}</style>
+<main><h1>{heading}</h1>{article['content']}<a href="{escape(source_url)}" style="display:block;text-align:right;margin-top:18px;font-weight:bold">更多比赛，查看这里 ↗</a></main></html>"""
+
+
+if __name__ == "__main__":
+    import argparse
+
+    parser = argparse.ArgumentParser(description="从已核验快照离线排版，不投递微信")
+    parser.add_argument("snapshot", type=Path)
+    path = parser.parse_args().snapshot
+    target = path.with_name("index.html")
+    spec = json.loads(path.read_text(encoding="utf-8"))
+    prepare(spec["rows"], path.parent)
+    target.write_text(preview(spec), encoding="utf-8")
+    print(target)

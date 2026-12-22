@@ -1,0 +1,229 @@
+"""Bisaigou: one morning collection and one guarded delivery per Beijing day."""
+
+import argparse
+from contextlib import closing
+from datetime import datetime, timedelta
+import fcntl, json, os, sys, time
+from pathlib import Path
+from urllib.parse import urlsplit
+from bs4 import BeautifulSoup
+import requests
+import home_network
+import board, daily, sync_studio
+from broadcast import broadcast, previous, receipt, Pending, Hold
+from wechat import WeChatError
+from sources import CN
+
+
+def minute(now):
+    local = now.astimezone(CN)
+    return local.hour * 60 + local.minute
+
+
+def send_window(now):
+    return 510 <= minute(now) < 525
+
+
+def phase(now):
+    if 460 <= minute(now) < 510:
+        return "prepare"
+    if send_window(now):
+        return "dispatch"
+    return "status"
+
+
+def verify_codes(actual, rows):
+    import zxingcpp
+    from io import BytesIO
+    from PIL import Image
+
+    soup = BeautifulSoup(actual["content"], "html.parser")
+    imgs = soup.select("img")
+    if len(imgs) != len(rows) + 1 or soup.select("a[href]"):
+        raise Hold("微信正文图片数异常或包含未预期链接")
+    for img, row in zip(imgs[1:], rows):
+        u = urlsplit(img.get("data-src") or img.get("src", ""))
+        if u.hostname != "mmbiz.qpic.cn":
+            raise Hold("二维码未托管在微信")
+        try:
+            with requests.get(
+                "https://mmbiz.qpic.cn" + u.path,
+                timeout=(5, 10),
+                allow_redirects=False,
+                stream=True,
+            ) as res:
+                if res.status_code != 200:
+                    raise WeChatError(f"微信图片状态异常 {res.status_code}")
+                buf = res.raw.read(2000001)
+            if len(buf) > 2000000:
+                raise Hold("微信二维码过大")
+            with Image.open(BytesIO(buf)) as im:
+                if im.width * im.height > 3000000:
+                    raise Hold("意外的二维码尺寸")
+                code = zxingcpp.read_barcode(im)
+            if not code or code.text != row["official"]:
+                raise Hold("微信二维码与官方入口不符")
+        except requests.RequestException:
+            raise WeChatError("微信二维码读取失败") from None
+    print("微信端二维码已核验", len(rows), "个")
+
+
+def guard(db, day, wx, article, actual, rows):
+    now = datetime.now(CN)
+    if (
+        article.get("author") != "比赛狗"
+        or article.get("content_source_url") != board.PUBLIC_URL
+    ):
+        raise Hold("公众号署名或阅读原文不匹配")
+    if (
+        not article.get("title")
+        or len(article["title"]) > 64
+        or not article.get("content")
+    ):
+        raise Hold("标题或正文为空或超长")
+    data = json.loads((daily.STATE / "catalogue.json").read_text())
+    updated = datetime.fromisoformat(data["updated_at"])
+    if updated.astimezone(CN).date().isoformat() != day or not timedelta(
+        minutes=-1
+    ) <= now - updated <= timedelta(hours=4):
+        raise Hold("总表不是今天的新快照")
+    by_url = {r["entry"]: r for r in data["results"]}
+    if len({r["entry"] for r in rows}) != len(rows):
+        raise Hold("本期存在重复参赛入口")
+    for r in rows:
+        live = by_url.get(r["entry"])
+        if (
+            not live
+            or not live.get("domestic")
+            or live.get("listing_only")
+            or not live.get("award")
+            or not board.safe_url(live.get("official"))
+            or any(
+                live.get(k) != r.get(k)
+                for k in ("name", "official", "award", "next_at", "status")
+            )
+        ):
+            raise Hold("赛事与今日总表不一致或未确认国内参赛资格")
+    if not sync_studio.current(data):
+        raise WeChatError("阅读原文的线上快照尚未通过核验")
+    print("总表、当日稿、参赛条件和时限通过", article["title"])
+    verify_codes(actual, rows)
+    recent = wx.call("freepublish/batchget", dict(offset=0, count=10, no_content=0))
+    for item in recent.get("item", []):
+        created = item.get("create_time") or item.get("update_time")
+        if created and datetime.fromtimestamp(int(created), CN).date() == now.date():
+            if any(
+                i.get("title") == article["title"] for i in item["content"]["news_item"]
+            ):
+                raise Hold("今天已发表过同名文章")
+    quota = wx.call(
+        "openapi/quota/get", {"cgi_path": "/cgi-bin/message/mass/sendall"}
+    ).get("quota", {})
+    if quota.get("used") != 0 or quota.get("remain", 0) <= 0:
+        raise Hold("微信有当日群发调用记录或无剩余接口调用额度，停止自动提交")
+    followers = wx.follower_count()
+    print(
+        "微信关注者",
+        followers,
+        "人；今日群发接口已调用",
+        quota["used"],
+        "次",
+        flush=True,
+    )
+
+
+def prepare(day):
+    with closing(daily.database(daily.STATE / "ledger.sqlite")) as db:
+        if previous(db, day):
+            print("本期已有群发记录，不再采集")
+            return
+    daily.run(day, True)
+    path = daily.STATE / "catalogue.json"
+    if not path.is_file() or not json.loads(path.read_text())["updated_at"].startswith(
+        day
+    ):
+        raise Hold("今天没有可同步的有效数据")
+    sync_studio.run()
+
+
+def run(action, expected_day=None):
+    if action not in ("auto", "check", "status", "send-now"):
+        raise Hold("未知操作")
+    home_network.configure()
+    daily.STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with (daily.STATE / "publisher.lock").open("a") as job:
+        fcntl.flock(job, fcntl.LOCK_EX)
+        now = datetime.now(CN)
+        day = now.date().isoformat()
+        if expected_day and day != expected_day:
+            raise Hold("日期已变化，拒绝执行")
+        if action == "send-now" and not expected_day:
+            raise Hold("即时群发必须显式指定当日日期")
+        if action == "auto":
+            action = phase(now)
+        with closing(daily.database(daily.STATE / "ledger.sqlite")) as db:
+            prior = previous(db, day)
+            if action == "status" and not prior:
+                print("今天还未提交群发")
+                return
+            if not prior and action in ("prepare", "dispatch"):
+                record = db.execute(
+                    "SELECT status FROM issues WHERE day=?", (day,)
+                ).fetchone()
+                if action == "prepare" or not record or record[0] != "verified":
+                    prepare(day)
+                elif not sync_studio.current(
+                    json.loads((daily.STATE / "catalogue.json").read_text())
+                ):
+                    sync_studio.run()
+                if action == "prepare":
+                    return
+                if not send_window(datetime.now(CN)):
+                    raise Hold("已超出自动发送窗口")
+            if (
+                action in ("dispatch", "send-now")
+                and os.environ.get("BISAIGOU_MASS") != "enabled"
+            ):
+                raise Hold("正式群发开关未启用")
+            with (daily.STATE / "daily.lock").open("a") as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX)
+                try:
+                    if prior:
+                        status = receipt(db, day)
+                    else:
+                        status = broadcast(
+                            db,
+                            day,
+                            guard=guard,
+                            check=action == "check",
+                            window=send_window if action == "dispatch" else None,
+                        )
+                except Pending:
+                    for wait in (3, 7, 15, 30, 60):
+                        time.sleep(wait)
+                        try:
+                            status = receipt(db, day)
+                            break
+                        except Pending:
+                            continue
+                    else:
+                        raise Pending("群发仍处理中，后续仅查回执")
+                print("本期状态", day, status, flush=True)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description="比赛狗日报 · 北京时间")
+    parser.add_argument("mode", choices=["auto", "check", "status", "send-now"])
+    parser.add_argument("--day", help="仅即时操作，必须为今天 YYYY-MM-DD")
+    args = parser.parse_args()
+    try:
+        run(args.mode, args.day)
+    except Hold as error:
+        print("停止自动提交", error, file=sys.stderr)
+        sys.exit(78)
+    except (WeChatError, RuntimeError) as error:
+        print("运行异常", error, file=sys.stderr)
+        sys.exit(1)
+    except Exception as error:
+        print("执行失败", type(error).__name__, file=sys.stderr)
+        sys.exit(1)

@@ -1,0 +1,36 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><style>
+@page{size:180mm 250mm;margin:0}*{box-sizing:border-box}body{margin:0;color:#202c39;background:white;font:17px/1.65 "PingFang SC","Noto Sans CJK SC","Noto Sans SC",sans-serif}
+article{width:180mm;height:250mm;padding:38px 50px 32px;display:flex;flex-direction:column;break-after:page}article:last-child{break-after:auto}
+p,h1,h2,h3,figure{margin:0}a{color:inherit;text-decoration:none}header,.sourcefoot,.awardhead,.line,.timeline{display:flex;align-items:baseline;justify-content:space-between}
+header{font-size:13px;color:#5c6873;padding-bottom:12px;border-bottom:1px solid #dfe5e8;letter-spacing:.3px}header b{color:#2f404f;font-weight:600}
+h1{font-size:30px;font-weight:650;letter-spacing:-.8px;margin-top:21px}.intro{color:#52606d;font-size:16px;margin-top:3px}
+.heading{margin:35px 0 14px}.tag{font:600 14px/1.4 "PingFang SC",sans-serif;color:#376c86}.tag b{font:650 18px Arial;margin-right:9px}
+h2{font-size:31px;line-height:1.24;letter-spacing:-.65px;font-weight:650;margin-top:7px}.purpose{max-width:95%}
+.timeline{justify-content:flex-start;gap:14px;margin-top:19px;align-items:center}.date{font-size:20px;font-weight:650;white-space:nowrap}.muted,.unit{font-size:13px;color:#566673}
+.eligible{font-size:15px;color:#465662;margin-top:4px}.eligible a{text-decoration:underline;text-underline-offset:3px}
+.awardhead{margin-top:32px;border-bottom:1px solid #d7dfe4;padding-bottom:7px}h3{font-size:18px;font-weight:630}
+.line{gap:15px;align-items:center;height:41px}.rank{width:55px}.track{flex:1;background:#f0f4f6;height:6px}.fill{height:6px;background:#7698aa}.price{width:80px;text-align:right;font-weight:600;font-variant-numeric:tabular-nums}.quota{font-size:14px;color:#576572;width:46px;text-align:right}
+figure{margin-top:27px}figcaption{font-size:15px;color:#4f606d}.scale{display:flex;gap:4px;margin-top:7px}.slice{min-width:0;padding-top:7px;border-top:5px solid #8baabe;font-size:14px;color:#405665}.slice:nth-child(n+3){border-color:#bfced6}.slice b{display:block;color:#263d4b;font-size:18px}
+.perks{display:flex;gap:12px;margin-top:17px}.perk{flex:1;min-width:0}.perk b{display:block;font-size:20px;font-weight:600}.perk small{font-size:13px;color:#566673}
+table{width:100%;border-collapse:collapse;font-size:16px;font-variant-numeric:tabular-nums}td,th{padding:9px 0;text-align:right;border-bottom:1px solid #e9edf0}th{font-size:13px;color:#64727f;font-weight:500}td:first-child,th:first-child{text-align:left}
+.callout{font-size:14px;color:#435969;margin-top:12px}
+.sourcefoot{margin-top:auto;align-items:center;justify-content:flex-start;gap:12px;padding-top:20px;font-size:13px;color:#50616c}.sourcefoot img{width:54px;height:54px}.folio{margin-left:auto}
+.official{margin:13px 0 0}.official a{display:inline-block;max-width:100%}.official img{display:block;width:auto;max-width:100%;max-height:156px;object-fit:contain}.official figcaption{margin-top:3px;font-size:12px;color:#566673}
+.directory{display:flex;align-items:center;gap:14px;margin:20px 0 0;border-top:1px solid var(--line,#dfe5e8);padding:12px 0 0;color:#245c75}.directory img{width:72px;height:72px}.directory b,.directory small{display:block}.directory small{font:12px/1.65 Arial,sans-serif;color:#52606d}.directory b{font-size:17px}
+article.news:nth-of-type(2) .official img,article.news:nth-of-type(3) .official img{max-height:202px}article.news:first-of-type .heading{margin-top:22px}article.news:first-of-type .awardhead{margin-top:20px}article.news:first-of-type th,article.news:first-of-type td{padding:6px 0}
+</style>
+{% for e in events %}<article{% if catalogue_url %} class="news"{% endif %}><header><b>比赛狗 · 赛事日报</b><span>{{ date }}</span></header>
+{% if loop.first %}<h1>{{ title }}</h1><p class="intro">{{ intro }}</p>{% endif %}
+<div class="heading"><div class="tag"><b>{{ '%02d'|format(loop.index) }}</b>{{ e.status }}</div><h2>{{ e.name }}</h2></div>
+<p class="purpose">{{ e.purpose }}</p>
+{% if e.picture %}<figure class="official"><a href="{{ e.image_url }}"><img alt="{{ e.caption }}" src="{{ e.picture }}"></a><figcaption>{{ e.caption }}</figcaption></figure>{% endif %}
+<div class="timeline"><span class="date">{{ e.timing }}</span><span class="muted">{{ e.action }}</span></div>
+<p class="eligible">{% if e.gallery %}<a href="{{ e.gallery }}">{{ e.eligible }}</a>{% else %}{{ e.eligible }}{% endif %}</p>
+{% if e.rubric %}<figure><figcaption><a href="{{ e.rubric_source }}">官方评分 · 满分 100</a></figcaption><div class="scale">{% for label,value in e.rubric %}<span class="slice" style="flex:{{ value }}"><b>{{ value }} 分</b>{{ label }}</span>{% endfor %}</div></figure>{% endif %}
+<div class="awardhead"><h3>{{ e.award }}</h3><span class="unit">{{ e.unit }}</span></div>
+{% if e.bars %}{% for rank,count,value in e.bars %}<div class="line"><span class="rank">{{ rank }}</span><div class="track"><div class="fill" style="width:{{ 100*value/e.bars[0][2] }}%"></div></div><span class="price">{{ '{:,}'.format(value) }} 元</span><span class="quota">{{ count }}</span></div>{% endfor %}
+{% elif e.cards %}<div class="perks">{% for label,qualifier in e.cards %}<div class="perk"><b>{{ label }}</b><small>{{ qualifier }}</small></div>{% endfor %}</div>
+{% elif e.award_summary %}<p class="callout">{{ e.award_summary }}</p>{% else %}<table>{% for row in e.matrix %}<tr>{% for cell in row %}{% if row==e.matrix[0] %}<th>{{ cell }}</th>{% else %}<td>{{ cell }}</td>{% endif %}{% endfor %}</tr>{% endfor %}</table>{% endif %}
+{% if e.callout %}<p class="callout">{{ e.callout }}</p>{% endif %}
+{% if loop.last and catalogue_url %}<a class="directory" href="{{ catalogue_url }}"><img alt="赛事总表二维码" src="{{ catalogue_qr }}"><span><b>查看全部进行中的比赛</b><span>比赛狗 · 魔搭创空间</span><small>{{ catalogue_url|replace('https://','') }}</small></span></a>{% endif %}
+<div class="sourcefoot">{% if not (loop.last and catalogue_url) %}<img src="{{ e.qr }}">{% endif %}<a href="{{ e.source }}">官方赛题</a><span>／</span><a href="{{ e.award_url }}">奖项细则</a><span class="folio">{{ loop.index }} / {{ events|length }}</span></div></article>{% endfor %}</html>

@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#fafbf9">
+<meta name="description" content="比赛狗整理仍可报名的 AI 大模型、黑客松、软件开发与工程竞赛。按赛道和主办方查找，查看现金奖励、参赛资格和截止时间。">
+<title>比赛狗 · 赛事广场</title>
+<style>/*STYLE*/</style>
+</head>
+<body>
+<!--ICONS-->
+<header>
+ <div class="wrap mast">
+  <a href="./" class="brand" id="home"><span class="mark" data-icon="dog"></span>比赛狗</a>
+  <nav aria-label="赛事导航">
+    <button type="button" id="browse" aria-pressed="true">赛事广场</button>
+    <button type="button" id="saved" aria-pressed="false"><span data-icon="bookmark"></span>我的收藏<span id="saveCount"></span></button>
+  </nav>
+  <span class="updated" id="updated"></span>
+ </div>
+</header>
+<main class="wrap">
+ <div class="heading">
+  <div><h1 id="headline">黑客松<span>与 AI 赛事</span></h1><p id="summary" class="meta" aria-live="polite">正在读取赛事信息…</p></div>
+  <label class="search"><span data-icon="search"></span><input id="search" type="search" autocomplete="off" aria-label="搜索比赛、主办方或赛道" placeholder="搜比赛、主办方或赛道"><kbd>/</kbd></label>
+ </div>
+ <section class="filters" aria-label="赛事筛选">
+  <div class="tracks" id="tracks" role="group" aria-label="选择赛道"></div>
+  <div class="refine">
+   <div class="switches" id="quick" role="group" aria-label="附加条件"></div>
+   <div class="right">
+    <button id="reset" class="reset" hidden>清空筛选</button>
+    <label class="select"><span data-icon="arrow-down-wide-narrow"></span><select id="sort" aria-label="赛事排序">
+      <option value="recommended">综合推荐</option><option value="deadline">截止最近</option><option value="latest">最新收录</option>
+    </select><span data-icon="chevron-down"></span></label>
+   </div>
+  </div>
+ </section>
+ <p class="notice" id="notice" hidden></p>
+ <section id="results" aria-label="比赛列表"></section>
+ <section id="empty" class="empty" hidden>
+    <span data-icon="search-x"></span><h2 id="emptyTitle"></h2><p id="emptyMsg"></p><button id="emptyReset" class="primary">查看全部比赛</button>
+ </section>
+ <div class="end" id="end" hidden><button id="more">查看更多比赛<span data-icon="chevron-down"></span></button><button id="top">回到顶部<span data-icon="arrow-up"></span></button></div>
+ <section class="method">
+  <details><summary>数据来源与参赛说明<span data-icon="chevron-down"></span></summary>
+   <p>「国内可参加」表示已核对中国大陆参赛渠道，仍需满足各比赛的年龄、身份、组队及到场要求。「现金奖励」不含仅发积分、代金券、模型额度或证书的比赛。奖金池和单项奖金分开标示。</p>
+   <p>Devpost 的公开投稿状态来自平台目录，不能保证任一地区都可参赛或领奖。报名前请查看官方规则。赛道标签由比赛狗根据题目和平台主题整理，同一比赛可能属于多个赛道。</p>
+   <p>时间均为北京时间。官方只列日期时沿用原日期，不推算具体截止时刻。核验数据更新前会优先显示上次保存的内容。</p>
+  </details>
+ </section>
+</main>
+<footer class="wrap">
+ <span>比赛狗 · 部分赛事线索来自 <a href="https://xn--ubtw9y6z8b.com/" target="_blank" rel="noopener noreferrer">黑客松.com</a>（<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>），经筛选整理</span>
+ <!--BACKUP-->
+</footer>
+<dialog id="details" aria-labelledby="detailTitle">
+ <div class="dialogTop"><span id="detailKind"></span><button id="close" aria-label="关闭详情" autofocus><span data-icon="x"></span></button></div>
+ <div id="detailContent"></div><div class="dialogBottom" id="detailActions"></div>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<script id="initial-catalogue" type="application/json"><!--DATA--></script>
+<script>/*SCRIPT*/</script>
+</body></html>

@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Configure WeChat locally without publishing, restarting services or logging keys."""
+import getpass, os, re, tempfile
+from pathlib import Path
+
+directory = Path.home() / ".config/bisaigou"
+directory.mkdir(mode=0o700, parents=True, exist_ok=True)
+appid = input("AppID: ").strip()
+secret = getpass.getpass("AppSecret (hidden): ").strip()
+name = input("公众号名称: ").strip()
+if (
+    not re.fullmatch("wx[0-9a-fA-F]{16}", appid)
+    or not re.fullmatch("[0-9a-fA-F]{32}", secret)
+    or not re.fullmatch(r"[\w\u4e00-\u9fff.-]{1,40}", name)
+):
+    raise SystemExit("请核对账号名称和凭据格式，未保存。")
+with tempfile.NamedTemporaryFile(mode="w", dir=directory, delete=False) as f:
+    f.write(
+        f"WECHAT_APPID={appid}\nWECHAT_APPSECRET={secret}\nWECHAT_ACCOUNT_NAME={name}\n"
+    )
+os.replace(f.name, directory / "wechat.env")
+print("已保存本地微信配置，未触发任务。")

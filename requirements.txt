@@ -1,0 +1,2 @@
+# Editable local installation; see pyproject.toml for optional features.
+-e .

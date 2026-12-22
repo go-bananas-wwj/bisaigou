@@ -1,0 +1,100 @@
+import unittest
+from datetime import datetime
+from bulletin import cards
+from sources import CN
+
+
+class BulletinTests(unittest.TestCase):
+    def setUp(self):
+        self.now = datetime(2027, 2, 1, tzinfo=CN)
+        self.row = dict(
+            name="创意赛",
+            source="高校",
+            task="画一幅画",
+            audience="大学生",
+            status="可报名",
+            next_kind="registration",
+            next_at="2027-02-04T00:00:00+08:00",
+            date_only=True,
+        )
+
+    def test_order_and_missing_fields(self):
+        later = dict(
+            self.row,
+            name="代码赛",
+            next_at="2027-02-05T13:00:00+08:00",
+            date_only=False,
+        )
+        a = cards({0: later, 1: self.row}, self.now)
+        self.assertEqual(a, cards({1: self.row, 0: later}, self.now))
+        self.assertIn("创意赛", a["title"])
+        self.assertNotIn("新增", a["title"])
+        self.assertNotIn("奖励规则", a["content"])
+        self.assertIn("13:00", a["content"])
+        self.assertNotIn("00:00", a["content"])
+        self.assertNotIn("算子", a["content"])
+
+    def test_single(self):
+        a = cards(
+            {0: dict(self.row, name="<script>" + "长" * 70, award="总奖金 10 万元")},
+            self.now,
+        )
+        self.assertNotIn("<script>", a["content"])
+        self.assertLessEqual(len(a["title"]), 60)
+        self.assertNotIn("单题最高", a["title"])
+        self.assertIn("总奖金 10 万元", a["content"])
+
+    def test_empty(self):
+        with self.assertRaises(ValueError):
+            cards({}, self.now)
+
+    def test_two_columns(self):
+        from bulletin import pick
+
+        a = dict(self.row, award="一等奖")
+        b = dict(self.row, name="摄影赛", award="总冠军 500 美元")
+        rows = pick({"a": a, "b": b, "c": self.row}, {"a": a}, self.now)
+        self.assertEqual(list(rows), ["a", "b"])
+        text = cards(rows, self.now)["content"]
+        self.assertEqual(text.count("摄影赛"), 1)
+        self.assertIn("正在进行", text)
+        self.assertIn("今日新增", text)
+        self.assertNotIn(
+            "今日新增", cards(pick({"a": a}, {}, self.now), self.now)["content"]
+        )
+
+    def test_yesterday_keeps_previously_featured_and_excludes_closed(self):
+        from bulletin import pick
+
+        a = dict(
+            self.row, name="今日代码赛", first_verified="2027-02-01", award="一等奖"
+        )
+        b = dict(
+            a,
+            name="昨日赛事",
+            first_verified="2027-01-31",
+            entry="https://example.org/y",
+            task="昨天特有的长段介绍",
+        )
+        c = dict(a, name="上周比赛", first_verified="2027-01-25")
+        d = dict(b, name="已截止", next_at="2027-01-31T23:00:00+08:00")
+        rows = pick(dict(a=a, b=b, c=c, d=d), {"a": a}, self.now, [b["entry"]])
+        self.assertEqual(
+            [r["section"] for r in rows.values()], ["new", "yesterday", "ongoing"]
+        )
+        a = cards(rows, self.now)
+        text = a["content"]
+        self.assertTrue(
+            text.index("今日新增") < text.index("昨日新增比赛") < text.index("正在进行")
+        )
+        self.assertNotIn("昨天特有的长段介绍", text)
+        self.assertNotIn("已截止", text)
+        self.assertIn("更多比赛，查看这里", text)
+        self.assertIn("昨日赛事", text)
+        self.assertNotIn("暂无", text)
+        self.assertIn("昨日赛事", cards({"b": rows["b"]}, self.now)["title"])
+        self.assertNotIn("今日新增", cards({"b": rows["b"]}, self.now)["title"])
+
+    def test_no_yesterday(self):
+        text = cards({"x": self.row}, self.now)["content"]
+        self.assertIn("昨日暂无通过核验的新增比赛", text)

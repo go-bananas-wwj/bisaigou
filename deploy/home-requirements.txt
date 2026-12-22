@@ -1,0 +1,7 @@
+requests==2.34.2
+beautifulsoup4==4.15.0
+Pillow==11.3.0
+qrcode==8.2
+zxing-cpp==2.3.0
+dulwich==0.25.2
+modelscope-hub==0.7.3

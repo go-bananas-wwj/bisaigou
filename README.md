@@ -1,0 +1,86 @@
+# 比赛狗 · Bisaigou
+
+一个用 Python 运行的赛事聚合器和微信公众号日报工具。它从公开来源寻找比赛，核对报名窗口和奖励规则，生成可筛选的网站、带报名二维码的图文和当期封面。
+
+你可以只用它整理比赛，也可以部署一份自己的日报。**默认不群发，离线演示无需账号、密钥或大模型。**
+
+## 快速体验
+
+需要 Python 3.10 及以上版本和一款中文字体。推荐 Linux 或 macOS。在缺少中文字体的 Ubuntu 上，可安装 `fonts-noto-cjk`，或设置 `BISAIGOU_FONT` 为本机中文粗体字体的绝对路径。
+
+```sh
+git clone https://github.com/go-bananas-wwj/bisaigou.git
+cd bisaigou
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e .
+bisaigou demo
+```
+
+打开以下本地文件即可体验。演示数据是程序构造的虚构比赛，二维码指向示例域名。
+
+| 文件 | 内容 |
+| --- | --- |
+| `demo-output/index.html` | 微信图文的浏览器预览 |
+| `demo-output/cover.jpg` | 2.35:1 消息列表封面 |
+| `demo-output/site/index.html` | 可按赛道、主办方和奖励筛选的赛事网站 |
+
+## 从采集到日报
+
+1. **寻找比赛**。读取魔搭、天池、AtomGit、赛氪、Devpost、黑客松.com 等来源。爬取失败或规则不清晰的条目保留在待核对记录中。
+2. **核对资格**。区分报名截止、作品截止和赛程节点。公开投稿不代表任何地区都能参赛。仅有平台信息、未核对国内资格的条目不会进入微信选稿。
+3. **分类与选赛**。支持 AI、黑客松、软件、算法、硬件、设计、教育、商业等方向。一场比赛可以有多个标签。优先呈现国内可参加、有明确现金奖励的技术赛事，区分单项奖金、总奖池、积分和模型额度。
+4. **排版**。今日新增详细介绍，昨日新增保留入口，正在进行最多列出八场，每场附一句任务介绍和入口。没有足够信息时不凑数。微信正文使用可长按识别的二维码，网页版同时提供超链接。
+5. **生成封面**。从真实选题中提取主角、奖项及报名信息，用日期轮换配色。没有自定义素材时自动使用日期票面。可通过 `BISAIGOU_ART_DIR` 指定私有目录，按需放入透明背景的 `gpu.png`、`build.png`、`code.png`、`trophy.png`。
+6. **投递与回执**。先写入草稿并读回，再检查账号、文字、图片、二维码、日期和线上赛事表。提交前先在 SQLite 按日占位。已收到消息编号时只查询回执，网络结果不明时停止自动重发。
+
+## 常用命令
+
+| 命令 | 行为 |
+| --- | --- |
+| `bisaigou demo --out /tmp/contest-demo` | 生成离线示例 |
+| `bisaigou-search "AI"` | 从公开索引查询赛事线索 |
+| `bisaigou preview` | 联网采集并在独立目录生成本地预览，不上传 |
+| `bisaigou-site --source preview-output/catalogue.json --out studio` | 构建静态网站 |
+| `bisaigou cover path/to/input.json --out /tmp/cover` | 按已有选赛快照重新排封面 |
+| `bisaigou draft` | 使用配置好的账号写入草稿，可能同步已配置的赛事表，不群发 |
+| `bisaigou check` | 核对当天草稿或已有发送回执，不发新消息 |
+| `bisaigou status` | 查询当日发送状态 |
+
+真实采集结果受平台接口和公开规则变化影响。首次建立索引会把已有比赛当作基线，避免把全量库存算成当日新增。预览和正式运行分开存储。同一天再次执行时优先复用已冻结的内容。
+
+## 部署自己的实例
+
+[Linux 部署手册](deploy/README.md) · [赛事网站](web/README.md) · [可选数据服务](worker/README.md)
+
+- 使用 `python -m pip install -e '.[studio]'` 安装魔搭同步依赖。旧版长图、PDF 工具依赖可用 `.[print]` 单独安装，另需 Chromium。默认日报不依赖浏览器。
+- 参考 [.env.example](.env.example) 在项目外配置自己的账号和公开网址。脚本不会自动读取项目中的 `.env`。
+- 示例定时器使用北京时间 07:40 采集一次并备稿，08:30 发稿。只有配置了微信权限、公开赛事表、魔搭和群发开关后才可自动群发。
+- 只运行一份生产任务。部署前先测试草稿。不要让自动化进程拥有 GitHub 写权限。
+
+## 项目结构
+
+| 目录或模块 | 用途 |
+| --- | --- |
+| `sources.py`、`competition_feeds.py`、`*_events.py`、`atom_rules.py`、`open_contests.py` | 来源与规则解析 |
+| `competition_profile.py`、`board.py` | 赛事标签、资格、去重与快照 |
+| `daily.py`、`headlines.py`、`bulletin.py` | 日报、标题选择和图文排版 |
+| `covers.py`、`entry_art.py` | 动态封面、二维码生成和校验 |
+| `wechat.py`、`broadcast.py`、`publisher.py` | 草稿、群发和防重复提交 |
+| `web/`、`worker/`、`sync_studio.py` | 网站模板、数据接口和魔搭同步 |
+| `longform/` | 可选的长图和 PDF 渲染工具 |
+| `tests/`、`deploy/` | 测试和部署配置 |
+
+## 开发与数据边界
+
+```sh
+python -m unittest discover -s tests
+git config core.hooksPath .githooks
+python tools/check_public.py
+```
+
+详见 [贡献指南](CONTRIBUTING.md) 和 [安全说明](SECURITY.md)。本仓库只管理程序、模板、测试和文档。运行数据、私有素材、每日封面、二维码、微信文章、线上快照、服务器凭据及提交密钥均不应提交到 GitHub。魔搭的数据更新与本项目源码版本相互独立。
+
+## 许可与来源
+
+程序使用 [Apache-2.0](LICENSE)。[Lucide 图标许可](web/ICONS-LICENSE.txt) 单独保留。部分候选线索来自[黑客松.com 的公开索引](https://xn--ubtw9y6z8b.com/api/search.json)，使用时应保留 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) 署名与修改说明。各赛事标识、图文及规则归原权利人所有。请遵守来源的使用条款和访问频率限制。

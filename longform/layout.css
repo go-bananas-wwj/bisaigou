@@ -1,0 +1,48 @@
+* { box-sizing:border-box }
+:root {
+  --paper:#faf7ef; --ink:#142044; --blue:#133bc4; --lime:#d6e647;
+  --muted:#48516a; --line:#cdcfc5; --margin:21px;
+}
+body { margin:0; width:360px; font-family:"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;
+  color:var(--ink); background:var(--paper); -webkit-font-smoothing:antialiased }
+.page { width:360px; display:flow-root; background:var(--paper); overflow-wrap:break-word }
+p { margin:0 0 13px; font-size:17px; line-height:1.74 }
+p:last-child { margin-bottom:0 }
+header { margin:0 var(--margin); display:flex; justify-content:space-between; align-items:center; border-bottom:2px solid var(--ink);
+  padding:17px 0 10px }
+.brand { font-weight:900; font-size:24px; letter-spacing:-1.4px }
+.meta { line-height:1.55; font:600 12px/1.5 "Helvetica Neue",sans-serif; text-align:right; font-variant-numeric:tabular-nums }
+h1 { font-size:39px; line-height:1.16; letter-spacing:-1.7px; margin:20px 0 10px; font-weight:900; text-wrap:balance }
+.deck { color:var(--blue); font-size:17px; line-height:1.45; margin:0 0 18px; font-weight:650 }
+.hero { width:100%; display:block; height:auto }
+.pad { padding:0 var(--margin) }
+.lead { padding:20px var(--margin) 23px }
+.running { display:flex;justify-content:space-between;align-items:center;border-top:3px solid var(--accent);color:var(--accent);
+  font-size:14px; font-weight:700; padding-top:9px; margin-bottom:16px }
+.number { font:650 12px/1.5 "Helvetica Neue",sans-serif; letter-spacing:1px; font-variant-numeric:tabular-nums }
+.event { padding:22px var(--margin) 24px; --accent:var(--blue); --wash:#e9edfa }
+.event.active { --accent:#225b4d; --wash:#e3eee4 }
+.event.waiting { --accent:#924320; --wash:#f7e8d8 }
+h2 { font-size:29px; letter-spacing:-1px; line-height:1.14; margin:0; font-weight:800; text-wrap:balance }
+.subtitle { margin:6px 0 14px; font-size:16px; color:var(--muted); line-height:1.45 }
+.datebox { margin:14px 0 18px; padding:12px 14px 13px; background:var(--wash); border-left:4px solid var(--accent) }
+.date { font:750 42px/1 "Helvetica Neue",Arial,sans-serif; color:var(--accent);letter-spacing:-2px }
+.clock { font:600 21px/1 "Helvetica Neue",Arial,sans-serif; margin-left:10px; color:var(--accent) }
+.when { margin-top:6px; font-size:13px;font-weight:650 }
+.field { border-top:1px solid var(--line); padding:10px 0 11px }
+.field:first-of-type { margin-top:15px }
+.field b { display:block; color:var(--accent); font-size:14px; margin-bottom:2px }
+.links { display:flex; flex-wrap:wrap; gap:12px 18px; border-top:1px dashed #a6a99f; margin-top:13px; padding-top:13px; align-items:flex-start }
+.link { display:flex; align-items:center; flex-direction:column; width:108px; color:var(--ink); font-size:12px; font-weight:600; text-align:center; line-height:1.5 }
+.link img { width:100px; height:100px; display:block; image-rendering:pixelated; margin-bottom:4px }
+.help { color:var(--muted); font-size:12px; margin:7px 0 0; line-height:1.5 }
+footer { margin:23px calc(-1 * var(--margin)) -24px; padding:20px var(--margin) 24px; background:var(--ink);color:var(--paper) }
+footer strong {display:block; color:var(--lime); font-size:19px; margin-bottom:6px}
+footer p { font-size:16px }
+.pad .deck { margin-bottom:17px }
+.datebox { position:relative; overflow:hidden }
+.datebox::after {
+  content:""; position:absolute; right:-36px; top:-24px; width:84px; height:125px;
+  border:1px solid var(--accent); border-radius:50%; transform:rotate(26deg); opacity:.14;
+  box-shadow:0 0 0 5px var(--wash),0 0 0 6px var(--accent),0 0 0 11px var(--wash),0 0 0 12px var(--accent);
+}

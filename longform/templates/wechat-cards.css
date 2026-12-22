@@ -1,0 +1,11 @@
+html,body{width:390px;margin:0;background:#fff}
+article{width:390px;height:auto;padding:20px 20px 22px;display:block;overflow-wrap:anywhere}
+header{font-size:12px}.heading,article.news:first-of-type .heading{margin:20px 0 12px}
+h1{font-size:25px}h2{font-size:24px}h3{font-size:16px}.tag{font-size:13px}
+.purpose,.intro{font-size:16px;line-height:1.62}.eligible,.note,.callout{font-size:14px}
+.timeline{margin-top:16px;align-items:flex-start;flex-direction:column;gap:0}.date{font-size:19px}.muted,.unit{font-size:12px}
+.awardhead{margin-top:17px;gap:8px}.unit{text-align:right}.perks{flex-wrap:wrap}.perk b{font-size:17px}
+td,th{padding:7px 2px;font-size:14px}th{font-size:12px}.official{margin:12px 0}.official img{max-height:200px;max-width:100%}
+.sourcefoot{display:flex;align-items:center;margin-top:12px;padding-top:8px}
+.sourcefoot img{width:95px;height:95px;image-rendering:pixelated}.directory{margin-top:18px}.directory img{width:105px;height:105px;image-rendering:pixelated}
+.directory small{font-size:11px;overflow-wrap:anywhere}.official figcaption{font-size:12px}.folio{font-size:11px}
