@@ -13,6 +13,10 @@ W, H = 1504, 640
 # WeChat uses normalized coordinates with at most six decimal places.
 # A single upload supplies both the feed banner and the square chat image.
 SQUARE_LEFT = W - H
+# WeChat adds its own headline and counters from about 49% down the card.
+# Keep our type above 40%, with the intervening space for the fade.
+TYPE_BOTTOM = 256
+OVERLAY_TOP = 304
 CROP_FIELDS = {
     "pic_crop_235_1": "0_0_1_1",
     "pic_crop_1_1": f"{SQUARE_LEFT / W:.6f}_0_1_1",
@@ -82,15 +86,15 @@ def make_plan(spec, title):
     bottom = when
     if capacity and win and win[2]:
         theme = "gpu"
-        top = "每队独享"
-        bottom = f"{capacity[1]}GB 显存"
+        top = f"{capacity[1]}GB 显存"
+        bottom = top
         strap = f"{win[0]} {win[1]} + 显卡" + ("（税前）" if "税前" in award else "")
     else:
         if "CAD" in task and "BIM" in task:
-            top = "施工图变 3D"
+            top = "CAD → BIM"
             theme = "build"
         elif "PNG" in task and "SVG" in task:
-            top = "工程图转 SVG"
+            top = "PNG → SVG"
             theme = "build"
         elif "高德" in name and "地图" in title:
             top = "用地图做 AI"
@@ -140,6 +144,8 @@ def make_plan(spec, title):
         if name != top
         else (row.get("focus") or (row.get("tracks") or ["赛事精选"])[0])
     )
+    if theme == "build":
+        tag = tag.split("·")[0].strip()
     return dict(
         day=spec["day"],
         tag=headlines.short(tag, 24),
@@ -212,10 +218,7 @@ def draw(plan, path, *, artwork=None):
             fill=(*_rgb(sub), rng.randrange(35, 125)),
             width=rng.choice([2, 4, 6]),
         )
-    for x in range(76, 680, 23):
-        for y in range(582, 656, 22):
-            d.ellipse((x, y, x + 4, y + 4), fill=(255, 255, 255, 45))
-    for x, y, n in [(841, 120, 24), (1410, 90, 16), (855, 502, 14), (1460, 471, 20)]:
+    for x, y, n in [(866, 83, 20), (1420, 132, 14), (849, 207, 10)]:
         d.polygon(
             [
                 (x, y - n),
@@ -234,23 +237,24 @@ def draw(plan, path, *, artwork=None):
         for size in range(maximum, 15, -2):
             f = ImageFont.truetype(font_path(), size)
             left, t, right, b = d.textbbox((0, 0), text, font=f, stroke_width=stroke)
-            if right - left <= width:
+            if right - left <= width and mid + (b - t) / 2 < TYPE_BOTTOM:
                 break
-        if right - left > width:
-            raise ValueError("封面文字过长")
+        if right - left > width or mid + (b - t) / 2 >= TYPE_BOTTOM:
+            raise ValueError("封面文字超出顶部区域")
         d.text(
             (x - left, mid - (t + b) / 2), text, fill=color, font=f, stroke_width=stroke
         )
 
-    d.rounded_rectangle((72, 48, 263, 114), radius=33, fill=accent)
-    label("比赛狗", 106, 80, 130, 38, base)
-    label(day.strftime("%m.%d"), 293, 81, 143, 38, "white")
-    d.line((441, 62, 441, 102), fill=(*_rgb(sub), 185), width=3)
-    label(plan["tag"], 472, 82, SQUARE_LEFT - 488, 36, sub)
-    label(plan["top"], 72, 221, SQUARE_LEFT - 88, 116, "white", 1)
-    label(plan["bottom"], 72, 380, SQUARE_LEFT - 88, 143, accent, 1)
-    d.rounded_rectangle((74, 501, 84, 559), 5, fill=sub)
-    label(plan["strap"], 111, 530, SQUARE_LEFT - 127, 51, "white")
+    d.rounded_rectangle((68, 39, 246, 102), radius=32, fill=accent)
+    label("比赛狗", 98, 69, 120, 36, base)
+    label(day.strftime("%m.%d"), 275, 70, 130, 37, "white")
+    # One short topic, no second headline, award or deadline under native text.
+    tag = plan["tag"]
+    topic = plan["top"]
+    if tag and tag != topic:
+        d.line((431, 52, 431, 90), fill=(*_rgb(sub), 180), width=3)
+        label(headlines.short(tag, 14), 458, 71, 370, 35, sub)
+    label(topic, 68, 188, 734, 108, "white", 1)
     assets = Path(
         os.getenv("BISAIGOU_ART_DIR") or Path.home() / ".local/share/bisaigou-brand"
     )
@@ -262,21 +266,36 @@ def draw(plan, path, *, artwork=None):
     if file.is_file():
         with Image.open(file) as source:
             art = source.convert("RGBA")
-            art.thumbnail((H - 16, H - 23), Image.Resampling.LANCZOS)
+            art.thumbnail((H - 32, H - 52), Image.Resampling.LANCZOS)
             im.paste(
                 art,
-                (SQUARE_LEFT + (H - art.width) // 2, H - art.height),
+                (SQUARE_LEFT + (H - art.width) // 2, 9),
                 art.getchannel("A"),
             )
     else:
-        # Fully offline public edition: a tournament ticket and its date.
-        d.rounded_rectangle((955, 111, 1415, 535), 48, fill=accent)
-        for x in [955, 1415]:
-            d.ellipse((x - 20, 373, x + 20, 413), fill=light)
-        for x in range(989, 1392, 30):
-            d.line((x, 393, x + 14, 393), fill=base, width=3)
-        label(day.strftime("%d"), 1040, 254, 339, 218, base)
-        label(day.strftime("%Y  /  %m"), 1020, 457, 333, 56, base)
+        # A text-free cup for installations without mascot files.
+        for x in (1030, 1220):
+            d.ellipse((x, 100, x + 116, 232), outline=accent, width=20)
+        d.rounded_rectangle((1085, 72, 1281, 259), 50, fill=accent)
+        d.rectangle((1085, 72, 1281, 135), fill=accent)
+        d.line((1183, 251, 1183, 320), fill=accent, width=26)
+        d.rounded_rectangle((1096, 317, 1270, 343), 10, fill=accent)
+
+    # Darken even bright artwork under WeChat's white text, including on
+    # clients where the native overlay has little or no shadow.
+    ramp = Image.new("L", (1, H))
+    levels = []
+    fade_start = 206
+    for y in range(H):
+        t = min(1.0, max(0.0, (y - fade_start) / (OVERLAY_TOP - fade_start)))
+        levels.append(
+            round(
+                170 * t * t * (3 - 2 * t)
+                + 54 * max(0, y - OVERLAY_TOP) / (H - OVERLAY_TOP)
+            )
+        )
+    ramp.putdata(levels)
+    im.paste((3, 13, 24), (0, 0, W, H), ramp.resize((W, H)))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
