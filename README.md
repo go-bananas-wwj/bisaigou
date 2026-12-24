@@ -39,7 +39,7 @@ bisaigou demo
 
 扩展来源采用独立的核验记录，通过 `python opportunities.py list` 查看，使用 `python opportunities.py install < reviews.json` 更新。仅在核对官方原文后更新数据。来源记录位于运行目录，不入库。每次采集比对官网关键字段，超过 72 小时则失效。Kaggle 的公开摘要页通常只有赛名和赛题信息，日期、奖金与地区限制需另查比赛公告和 Rules。正文每天最多单列一条 Kaggle 赛讯，明确标注资格待核对，不当作已确认国内可领奖的比赛，也不选为头条。
 
-每条 JSON 记录使用 `group`（Kaggle、创新创业或高校竞赛）、`entry`、`name`、`organizer`、`task`、`award`、`audience`、`venue`、`checked_at`、`deadline` 和 `checks`。时间必须包含时区。`checks` 把每个官方 HTTPS 地址映射到非空的核验词列表，包含入口本身。`kind` 默认为 registration，投稿可用 submission。只公布日期时填 `date_only: true`。推免示例需要 `policy` 标明院校、届别、奖项认定条件，`proof` 对应院校官网细则，年度获奖规则不能跨校、跨届套用。
+每条 JSON 记录使用 `group`（Kaggle、创新创业或高校竞赛）、`entry`、`name`、`organizer`、`task`、`award`、`audience`、`venue`、`checked_at`、`deadline` 和 `checks`。时间必须包含时区。`checks` 把每个官方 HTTPS 地址映射到非空的核验词列表，包含入口本身。`kind` 默认为 registration，投稿可用 submission。只公布日期时填 `date_only: true`。选赛的内部参考可以用 `policy` 标明院校、届别、奖项认定条件，`proof` 对应院校官网细则，政策和相关细则链接只存内部核验文件，不进入公众号和公开赛事表。
 
 ### 海外线上赛的规则复核
 

@@ -71,10 +71,17 @@ class Supplement(TestCase):
         )
         r = self.row(record)
         self.assertTrue(r["domestic"])
-        self.assertEqual(r["proof"], proof)
-        self.assertIn(record["policy"], bulletin.card(r))
+        self.assertFalse(r["proof"])
+        self.assertEqual(r["official"], entry)
+        self.assertNotIn("推免", str(r))
+        self.assertNotIn(proof, str(r))
+        for web in (False, True):
+            old = dict(r, stage=record["policy"], proof=proof)
+            self.assertNotIn(record["policy"], bulletin.card(old, web))
+            self.assertIn("在校生", bulletin.card(old, web))
         for kw in [
             dict(policy="推免保证加分"),
+            dict(task="推免加分案例"),
             dict(proof=""),
             dict(checked_at="2026-12-11T08:00:00+08:00"),
             dict(entry="https://example.org/x"),

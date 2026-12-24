@@ -170,7 +170,10 @@ def candidates(r, now):
     if "每题" in award and "最优团队" in award:
         match = re.fullmatch(r"单题最高 ([\d,]+ 元)（税前）", r.get("prize", ""))
         if match and "算子" in title and "推理" in desc:
-            yield 90, f"单题最高 {format_amount(match[1])}（税前）！{title}给大模型推理提速"
+            if "UCM" in title:
+                yield 90, f"单题最高 {format_amount(match[1])}（税前）！UCM 算子赛为大模型提速"
+            else:
+                yield 90, f"单题最高 {format_amount(match[1])}（税前）！{title}给大模型推理提速"
     individual = re.search(r"各获\s*([\d,]+\s*元)", award)
     if individual and "高德" in title and "个人赛" in who and "AI" in desc:
         yield 88, f"不用组队！用高德地图做 AI 应用，争取 {format_amount(individual[1])}现金奖"

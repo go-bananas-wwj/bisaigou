@@ -326,8 +326,6 @@ def card(row, web=False):
     ):
         text += f'<p style="font-size:13px;line-height:1.5;color:#425958;margin:4px 0">{escape(row["stage"])}</p>'
     text += reward_line(row)
-    if row.get("source") == extra.CAMPUS and row.get("stage"):
-        text += f'<p style="margin:3px 0 5px;font-size:13px;line-height:1.55;color:#39434d">{escape(row["stage"])}</p>'
     if (
         fresh
         or row.get("overseas")
@@ -353,11 +351,11 @@ def _layout(rows, now, edition=None):
     overseas = [r for r in items if r.get("section") == "overseas"]
     overseas.sort(key=lambda r: r.get("source") == extra.KAGGLE)
     title, lead = headlines.select(items, now, edition.get("recent_titles", ()))
-    if not new and lead:
+    if lead and lead.get("section", "new") != "new":
         return (
             title,
             lead,
-            [lead] + [r for r in yesterday + ongoing + overseas if r is not lead],
+            [lead] + [r for r in new + yesterday + ongoing + overseas if r is not lead],
         )
     for section in (new, yesterday, ongoing, overseas):
         if lead in section:
@@ -447,7 +445,7 @@ def cards(rows, now, *, web=False, edition=None):
     edition = edition or {}
     title, lead, items = _layout(rows, now, edition)
     featured = []
-    if not any(r.get("section", "new") == "new" for r in items):
+    if items[0].get("section", "new") != "new":
         featured = [dict(items[0], featured=True)]
     rest = items[len(featured) :]
     new = [r for r in rest if r.get("section", "new") == "new"]

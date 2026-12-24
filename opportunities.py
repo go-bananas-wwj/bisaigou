@@ -91,6 +91,11 @@ def validate(r, now):
             or re.search(r"[<>\x00-\x1f]", v)
         ):
             raise ValueError("invalid field")
+    if any(
+        re.search(r"推免|保研|免试攻读", r[k])
+        for k in ("name", "organizer", "task", "award", "audience", "venue")
+    ):
+        raise ValueError("school recognition must stay in private notes")
     if not valid_url(r["entry"]) or r["group"] not in (KAGGLE, STARTUP, CAMPUS):
         raise ValueError("untrusted source")
     if bool(KURL.fullmatch(r["entry"])) != (r["group"] == KAGGLE):
@@ -172,6 +177,8 @@ def event(r, now):
 
     validate(r, now)
     for url, markers in r["checks"].items():
+        if r.get("policy") and url == r["proof"] and url != r["entry"]:
+            continue
         check_page(url, markers)
     k = r.get("kind", "registration")
     return Event(
@@ -186,11 +193,11 @@ def event(r, now):
         reviewed_at=r["checked_at"],
         date_only=r.get("date_only", False),
         registration_open=k == "registration",
-        stage=r.get("policy", ""),
+        # Campus policies are editor-only evidence, never public competition data.
         rules=(
             r["entry"] + "/rules"
             if r["group"] == KAGGLE
-            else r.get("proof", r["entry"])
+            else "" if r.get("policy") else r.get("proof", r["entry"])
         ),
         **{k: r["deadline"]},
     )

@@ -58,7 +58,8 @@ class BulletinTests(unittest.TestCase):
         self.assertEqual(list(rows), ["a", "b"])
         text = cards(rows, self.now)["content"]
         self.assertEqual(text.count("摄影赛"), 1)
-        self.assertIn("正在进行", text)
+        self.assertIn("今日精选", text)
+        self.assertNotIn("正在进行", text)
         self.assertIn("今日新增", text)
         self.assertNotIn(
             "今日新增", cards(pick({"a": a}, {}, self.now), self.now)["content"]
@@ -117,3 +118,25 @@ class BulletinTests(unittest.TestCase):
         link = page.find("a", string="阅读原文")
         self.assertIn("text-align:left", link["style"])
         self.assertEqual(link["href"], article["content_source_url"])
+
+    def test_ongoing_headline_precedes_new_without_being_relabelled(self):
+        import bulletin
+
+        new = dict(self.row, section="new", name="新增设计赛", award="证书奖")
+        old = dict(
+            self.row,
+            section="ongoing",
+            name="UCM 算子挑战赛",
+            task="为推理开发算子",
+            award="每题奖励最优团队",
+            cash=True,
+            prize="单题最高 64,800 元（税前）",
+        )
+        rows = {0: new, 1: old}
+        title, ordered = bulletin.arrange(rows, self.now)
+        self.assertEqual(ordered, [old, new])
+        self.assertIn("UCM", title)
+        body = cards(rows, self.now)["content"]
+        self.assertLess(body.index("UCM"), body.index("今日新增"))
+        self.assertEqual(body.count("UCM"), 1)
+        self.assertEqual(old["section"], "ongoing")

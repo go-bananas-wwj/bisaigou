@@ -190,8 +190,8 @@ def decorate(r):
             categories = list(dict.fromkeys([BUSINESS] + categories))
         else:
             categories = list(dict.fromkeys([RESEARCH] + categories))
-            if r.get("stage"):
-                info["label"] = "推免参考"
+            if re.search("推免|保研|免试攻读", r.get("stage") or ""):
+                r["stage"] = r["proof"] = ""
     elif source == "Devpost" and r.get("reviewed_at") and not r.get("listing_only"):
         cn = True
         r["overseas"] = True
