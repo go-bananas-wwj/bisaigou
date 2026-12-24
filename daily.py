@@ -28,6 +28,9 @@ def database(path):
     db.executescript(
         """
         CREATE TABLE IF NOT EXISTS brief_inputs(day TEXT PRIMARY KEY,spec TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS daily_features(day TEXT PRIMARY KEY,features TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS weekly_issues(
+            day TEXT PRIMARY KEY,week TEXT NOT NULL UNIQUE,spec TEXT NOT NULL,payload TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS wx_body_assets(appid TEXT,sha256 TEXT,url TEXT,PRIMARY KEY(appid,sha256));
         CREATE TABLE IF NOT EXISTS news_seen(identity TEXT PRIMARY KEY,first_verified TEXT,baseline INTEGER,issue_day TEXT);
         CREATE TABLE IF NOT EXISTS news_alias(url TEXT,season TEXT,identity TEXT,PRIMARY KEY(url,season));
@@ -472,7 +475,16 @@ def run(day, submit, scan_only=False, *, defer_draft=False, synced=False):
                     else "本地素材"
                 ),
             )
-            deliver(db, day, draft, cover_path, asset_root=STATE / "issues" / day)
+            deliver(
+                db,
+                day,
+                draft,
+                cover_path,
+                asset_root=STATE / "issues" / day,
+                weekly_state=(
+                    STATE if os.getenv("BISAIGOU_FUNDS") == "enabled" else None
+                ),
+            )
             print("微信草稿已核验", day)
 
 

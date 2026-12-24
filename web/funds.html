@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>开放基金、期刊征稿与科教动态 · 比赛狗</title>
+<meta name="description" content="面向青年教师和博士生，查询期刊征稿、分区依据、开放基金、合作条件与近期科教政策原文。">
+<style>
+<!--STYLE-->
+h1 span{margin-left:0}
+nav a{font-size:14px;color:var(--muted);white-space:nowrap}
+.mast{gap:38px}
+.refine{flex-wrap:wrap}
+.switches{flex-wrap:wrap}
+.eventList{margin-bottom:30px}
+.eventList .cardContent{gap:6px}
+.eventList .numbers{gap:6px}
+.eventList .time{font-size:14px}
+.eventList .prize{font-size:17px}
+.hint{font-size:13px;color:var(--muted);line-height:1.7}
+.groupHead h2{display:flex;align-items:center;gap:4px}
+.groupHead h2:before{content:"";width:4px;height:19px;border-radius:2px;background:var(--green);margin-right:6px}
+#detailContent dl{font-size:15px}
+#detailContent dd{line-height:1.8}
+#detailContent a{color:var(--green);text-decoration:underline}
+#detailContent a:hover{color:#004332}
+#detailContent .prize{margin-top:16px}
+#result{font-size:13px;color:#54695e}
+#top{display:inline-block}
+#links{display:flex;gap:18px;flex-wrap:wrap}
+#range{background:white;border:1px solid #d9e1da;border-radius:8px;font-size:13px;padding:6px 10px;max-width:145px}
+.tag.note{color:#914511;background:#fff2df}
+#notice:empty{display:none}
+#week{margin:0 0 20px}
+#week .groupHead button{white-space:nowrap;font-size:13px;color:var(--green)}
+#week .groupHead h2:before{background:var(--orange)}
+#week .card{border-color:#b7d9cc}
+#week .eventList{margin-bottom:12px}
+#week .expired{margin-bottom:16px}
+@media(max-width:760px){
+.eventList .time{font-size:12px;line-height:1.5;text-wrap:pretty}
+.eventList .time svg{margin-right:3px}
+.eventList .numbers{padding-right:84px}
+#close{height:34px;width:34px}
+}
+@media(max-width:850px){.mast{gap:18px}.updated{display:none}.switches{gap:8px 14px}.right{margin-left:0;gap:12px}.right::before{display:none}}
+@media(max-width:760px){
+ .mast{gap:10px}nav{gap:16px}nav button,nav a{font-size:13px}
+ .switches{justify-content:flex-start;gap:0 14px}.right{margin-top:7px;justify-content:flex-start}
+ #reset{margin-left:auto}.eventList .numbers{gap:3px}.eventList .time{font-size:13px;padding-right:0;display:block;min-height:0}
+ .eventList .numbers{padding-right:88px}.eventList .external{bottom:18px;padding:7px 10px}
+ .eventList .card{gap:10px}.eventList .host{font-size:13px}
+ .hint{font-size:12px}.eventList .prize{font-size:16px}
+ #detailContent dl{grid-template-columns:1fr;gap:5px}dt{margin-top:9px;font-size:13px}
+ .dialogBottom{padding:12px 16px}.dialogBottom .secondary{font-size:13px;padding:8px}
+ .tracks{gap:6px}.track{font-size:13px;padding:6px 10px}
+}
+@media(max-width:385px){.mast nav{gap:10px}.brand{font-size:17px}.mast nav a{font-size:12px}.mast{gap:5px}.mark{width:26px;height:26px}.track{padding:5px 8px}}
+
+.research-nav{display:flex;gap:22px;align-items:center;min-height:48px;border-bottom:1px solid var(--rule);font-size:15px;margin:0 0 18px}
+.research-nav a{color:var(--muted);padding:13px 0 10px;border-bottom:3px solid transparent}
+.research-nav a[aria-current]{color:var(--green);border-color:var(--green);font-weight:700}
+#research{padding-bottom:22px}
+#research h1{font-size:clamp(25px,4vw,37px);margin:8px 0 9px;line-height:1.4}
+#research .r-meta{color:var(--muted);font-size:14px;line-height:1.85;margin:6px 0}
+#research .r-sheet{background:var(--surface,#fff);margin:13px 0 26px;border:1px solid var(--rule);border-radius:14px;padding:0 23px}
+#research .r-row{padding:21px 0;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:24px;align-items:center;border-bottom:1px solid #e0e6e4}
+#research .r-row:last-child{border:0}
+#research .r-row h3{font-size:19px;line-height:1.46;margin:4px 0;overflow-wrap:anywhere;color:#112925}
+#research .r-row p{font-size:14px;line-height:1.75;margin:4px 0;overflow-wrap:anywhere;color:#3b5550}
+#research .r-row .r-meta{font-size:13px;color:#637470}
+#research .r-row .r-kicker{color:var(--green);font-size:13px;font-weight:600}
+#research .r-row .r-price{font-weight:700;color:#a53b20}
+#research .r-cite{font-size:13px;text-decoration:underline;color:var(--green);margin-right:18px}
+#research .r-open{display:inline-block;text-align:center;color:white;font-weight:650;font-size:14px;background:#006a52;padding:9px 15px;border-radius:8px}
+#research .r-tools{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0}
+#research input,#research select{background:white;border:1px solid #c7d6d0;border-radius:8px;font-size:14px;padding:9px 13px}
+#research input{flex:1;min-width:135px}
+#research .groupHead{margin:22px 0 8px}
+[hidden]{display:none!important}
+@media(max-width:670px){
+#research .r-row{grid-template-columns:1fr;gap:9px;padding:16px 0}
+#research .r-sheet{padding:0 15px}#research .r-row h3{font-size:17px}
+#research .r-open{justify-self:start;padding:8px 13px}
+.research-nav{gap:16px;font-size:14px;flex-wrap:wrap}
+}
+</style>
+</head>
+<body>
+<!--ICONS-->
+<header><div class="wrap mast">
+<a href="?" class="brand"><span class="mark"><svg class="icon"><use href="#i-dog"/></svg></span>比赛狗</a>
+<nav aria-label="主导航"><button id="all" aria-pressed="true">科研基金</button><button id="saved" aria-pressed="false">我的收藏<span id="saveCount"></span></button><a href="__CONTEST_SITE__" target="_blank" rel="noopener">赛事广场 ↗</a></nav>
+<span id="updated" class="updated"></span>
+</div></header>
+<main class="wrap">
+<nav id="research-nav" class="research-nav" aria-label="科研栏目" hidden>
+<a href="?" data-view="funds">开放基金</a><a href="?view=calls" data-view="calls">期刊征稿</a><a href="?view=news" data-view="news">科教动态</a>
+</nav>
+<section id="research" hidden></section>
+<div id="grant-list">
+<section class="heading"><div><h1>科研基金<span>申请</span></h1><p id="summary" class="meta"></p></div>
+<label class="search"><svg class="icon"><use href="#i-search"/></svg><input type="search" id="q" placeholder="搜索研究方向、机构或申请条件" aria-label="搜索项目"><kbd>/</kbd></label>
+</section>
+<section aria-label="筛选条件">
+<div id="scope" class="tracks"></div>
+<div class="refine"><div class="switches" id="checks"></div><div class="right"><select id="range" aria-label="研究方向"><option value="">全部方向</option></select><span id="result" aria-live="polite"></span><button id="reset" class="reset">重置</button></div></div>
+</section>
+<p class="notice" id="notice"></p>
+<section id="week" hidden></section><div id="list"></div>
+<details class="method"><summary>收录与更新说明　＋</summary><p>按申报通知计数，同一份指南中的多个选题合并展示。国内包含中科院、中国高校和其他科研平台。海外及国际合作单列，仅收录有中国研究者申请路径的机会。默认使用北京时间，另标地区的日期以当地为准。未标时刻的截止日请提前核实，单位内部截止通常更早。</p><p>筛选「在读博士」仅表示指南明确提及在读或候选资格，仍须满足任职、合作及其他条件。「须合作」包含原则上要求合作的项目。经费按原币种显示，校内报销和分阶段拨付在详情标明。点击标题可查申请步骤，申报以主办方最新文件为准。</p><p>最近更新 <span id="stamp"></span>。每日采集公开指南，受理条件存疑的条目暂缓收录。收藏仅保存在当前浏览器。图标来自 Lucide。</p></details>
+</div>
+<footer><div id="links"><span>比赛狗 · 科研与科教动态</span><a href="__FUND_STUDIO__" target="_blank" rel="noopener">魔搭创空间</a></div><button id="top">回到顶部 ↑</button></footer>
+</main>
+<dialog id="detail" aria-labelledby="detailTitle"><div class="dialogTop"><span>申请指南</span><button id="close" aria-label="关闭">×</button></div><section id="detailContent"></section><div class="dialogBottom" id="actions"></div></dialog>
+<div id="toast" role="status" hidden></div>
+<script id="fund-data" type="application/json"><!--DATA--></script>
+<script>
+<!--JS-->
+</script></body></html>

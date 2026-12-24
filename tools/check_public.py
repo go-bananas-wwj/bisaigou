@@ -9,7 +9,7 @@ ALLOWED = re.compile(
     r"\.githooks/pre-(?:push|commit)|tools/check_public\.py|tests/test_[a-z_0-9]+\.py|"
     r"deploy/(?:README\.md|configure-wechat|bisaigou\.(?:timer|service)|[a-z-]+requirements\.txt)|"
     r"longform/(?:[a-z_]+\.(?:py|css)|templates/[a-z-]+\.(?:html|css))|"
-    r"web/(?:__init__\.py|README\.md|ICONS-LICENSE\.txt|build\.py|catalogue\.(?:js|css)|layout\.html|lucide\.svg)|"
+    r"web/(?:__init__\.py|README\.md|ICONS-LICENSE\.txt|build\.py|catalogue\.(?:js|css)|funds\.(?:html|js)|layout\.html|lucide\.svg)|"
     r"worker/(?:README\.md|worker\.mjs|build\.mjs))"
 )
 RULES = {

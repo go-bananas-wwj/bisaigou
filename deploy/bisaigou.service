@@ -16,6 +16,7 @@ EnvironmentFile=%h/.config/bisaigou/catalog.env
 EnvironmentFile=%h/.config/bisaigou/modelscope.env
 EnvironmentFile=%h/.config/bisaigou/wechat.env
 EnvironmentFile=-%h/.config/bisaigou/publish.env
+EnvironmentFile=-%h/.config/bisaigou/funds.env
 ExecStart=%h/.local/share/bisaigou-runner/bin/python -u %h/bisaigou/publisher.py auto
 TimeoutStartSec=35min
 Restart=on-failure

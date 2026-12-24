@@ -298,17 +298,6 @@ def card(row, web=False):
     who = row.get("editor_who", who)
     label = row.get("editor_label", label)
     when = row.get("editor_time", when)
-    art = artwork(row)
-    right = ""
-    if art:
-        url, icon, path = art
-        color = TEAL
-        caption = (
-            f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:{color};font-size:14px;text-decoration:underline;text-underline-offset:3px"><strong>点击跳转 ↗</strong></a>'
-            if web
-            else f'<strong style="font-size:13px;color:{color}">长按识别</strong>'
-        )
-        right = f"""<td style="width:90px;border:0 none!important;text-align:right;vertical-align:top;padding:0"><img src="{path}" alt="{escape(row.get('entry_alt', '赛事入口'))}" style="width:86px;height:86px;display:inline-block;vertical-align:top"/><p style="text-align:center;width:86px;margin:4px 0 0 auto;line-height:1.6">{caption}</p></td>"""
     fresh = row.get("section", "new") == "new" or row.get("featured")
     name_size = 21 if fresh else 18
     text = f'<p style="margin:0;text-align:left;font-size:{name_size}px;line-height:1.32;font-weight:750;letter-spacing:-0.3px;color:#182129"><strong>{escape(display_name(row))}</strong></p>'
@@ -336,6 +325,22 @@ def card(row, web=False):
         fee = "费用 " + cost[1] if cost[1] else cost[0]
         text += f'<p style="margin:0;font-size:13px;line-height:1.5;color:#626c74">{escape(fee)}</p>'
     text += f'<p style="margin:3px 0 0;font-size:13px;line-height:1.5;color:#626c74">{escape(label)}截止 · {escape(when)}</p>'
+    return article_row(row, text, web)
+
+
+def article_row(row, text, web=False):
+    """Consistent typography and QR placement across all three sections."""
+    art = artwork(row)
+    right = ""
+    if art:
+        url, icon, path = art
+        color = TEAL
+        caption = (
+            f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:{color};font-size:14px;text-decoration:underline;text-underline-offset:3px"><strong>点击跳转 ↗</strong></a>'
+            if web
+            else f'<strong style="font-size:13px;color:{color}">长按识别</strong>'
+        )
+        right = f"""<td style="width:90px;border:0 none!important;text-align:right;vertical-align:top;padding:0"><img src="{path}" alt="{escape(row.get('entry_alt', '赛事入口'))}" style="width:86px;height:86px;display:inline-block;vertical-align:top"/><p style="text-align:center;width:86px;margin:4px 0 0 auto;line-height:1.6">{caption}</p></td>"""
     return f'<section style="padding:16px 0 18px;background:#ffffff;border-bottom:1px solid #e4e8e9;margin:0;text-align:left"><table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:0 10px 0 0;text-align:left;vertical-align:top">{text}</td>{right}</tr></tbody></table></section>'
 
 
@@ -410,10 +415,12 @@ def section_body(
     intro=None,
     action="报名",
     footer="查看全部进行中的比赛",
+    render_card=card,
+    dateline="北京时间",
 ):
-    """Shared article frame for the competition daily and the separate grant weekly."""
+    """One white background and the same bottom-left reading link for all editions."""
     bits = [
-        f'<section style="font-size:15px;line-height:1.55;color:{INK};overflow-wrap:anywhere"><p style="font-size:13px;color:{TEAL};margin:10px 0 12px"><strong>比赛狗 / {now:%m.%d}</strong>　·　北京时间　·　长按识别二维码</p>'
+        f'<section style="font-size:15px;line-height:1.55;color:{INK};overflow-wrap:anywhere"><p style="font-size:13px;color:{TEAL};margin:10px 0 12px"><strong>比赛狗 / {now:%m.%d}</strong>　·　{escape(dateline)}　·　长按识别二维码</p>'
     ]
     if not web:
         bits.append(
@@ -429,7 +436,7 @@ def section_body(
         bits.append(
             f'<section style="padding:0 10px;margin:28px 0 2px;color:{INK};border-left:4px solid {TEAL};font-size:20px;line-height:1.4;font-weight:700"><strong>{escape(label)}</strong></section>'
         )
-        bits.extend(card(r, web) for r in group)
+        bits.extend(render_card(r, web) for r in group)
     bits.append(
         f'<section style="margin:48px 0 0;padding:16px 12px 10px 16px;background:#f5f7f7;border-radius:6px;text-align:left;color:{TEAL}">'
         f'<p style="margin:0 0 6px;font-size:22px;line-height:1.4;font-weight:700;text-align:left"><strong>{escape(footer)}</strong></p>'

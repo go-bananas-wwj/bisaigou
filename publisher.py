@@ -57,34 +57,40 @@ def verify_codes(actual, rows):
     if len(imgs) != len(rows):
         raise Hold("微信正文图片数异常")
     verify_links(soup, rows)
-    for img, row in zip(imgs, rows):
-        u = urlsplit(img.get("data-src") or img.get("src", ""))
-        if u.hostname != "mmbiz.qpic.cn":
-            raise Hold("二维码未托管在微信")
-        try:
-            with requests.get(
-                "https://mmbiz.qpic.cn" + u.path,
-                timeout=(5, 10),
-                allow_redirects=False,
-                stream=True,
-            ) as res:
-                if res.status_code != 200:
-                    raise WeChatError(f"微信图片状态异常 {res.status_code}")
-                buf = res.raw.read(2000001)
-            if len(buf) > 2000000:
-                raise Hold("微信二维码过大")
-            with Image.open(BytesIO(buf)) as im:
-                if im.width * im.height > 3000000:
-                    raise Hold("意外的二维码尺寸")
-                code = zxingcpp.read_barcode(im)
-            if not code or code.text != row["official"]:
-                raise Hold("微信二维码与官方入口不符")
-        except requests.RequestException:
-            raise WeChatError("微信二维码读取失败") from None
+    # All QR images use the same trusted WeChat host. This adapter is local
+    # to these GETs, never shared with a draft or mass-send client.
+    with requests.Session() as session:
+        session.mount(
+            "https://mmbiz.qpic.cn/", requests.adapters.HTTPAdapter(max_retries=2)
+        )
+        for img, row in zip(imgs, rows):
+            u = urlsplit(img.get("data-src") or img.get("src", ""))
+            if u.hostname != "mmbiz.qpic.cn":
+                raise Hold("二维码未托管在微信")
+            try:
+                with session.get(
+                    "https://mmbiz.qpic.cn" + u.path,
+                    timeout=(5, 10),
+                    allow_redirects=False,
+                    stream=True,
+                ) as res:
+                    if res.status_code != 200:
+                        raise WeChatError(f"微信图片状态异常 {res.status_code}")
+                    buf = res.raw.read(2000001)
+                if len(buf) > 2000000:
+                    raise Hold("微信二维码过大")
+                with Image.open(BytesIO(buf)) as im:
+                    if im.width * im.height > 3000000:
+                        raise Hold("意外的二维码尺寸")
+                    code = zxingcpp.read_barcode(im)
+                if not code or code.text != row["official"]:
+                    raise Hold("微信二维码与官方入口不符")
+            except requests.RequestException:
+                raise WeChatError("微信二维码读取失败") from None
     print("微信端二维码已核验", len(rows), "个")
 
 
-def guard(db, day, wx, article, actual, rows):
+def guard(db, day, wx, article, actual, rows, *, weekly=None, features=None):
     now = datetime.now(CN)
     if article.get("author") != "比赛狗" or article.get(
         "content_source_url"
@@ -162,13 +168,46 @@ def guard(db, day, wx, article, actual, rows):
         raise WeChatError("阅读原文的线上快照尚未通过核验")
     print("总表、当日稿、参赛条件和时限通过", article["title"])
     verify_codes(actual, rows)
+    titles = {article["title"]}
+    if features:
+        import research_daily
+
+        bundle, observed = features
+        if weekly or len(bundle) != len(observed):
+            raise Hold("附文数量冲突")
+        try:
+            research_daily.validate(db, day, daily.STATE, wx, bundle, datetime.now(CN))
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            raise Hold("科研日报或科教早报与当期核验结果不符") from exc
+        for entry, item in zip(bundle, observed):
+            spec = entry["spec"]
+            if spec["title"] in titles:
+                raise Hold("当期出现同名文章")
+            verify_codes(item, spec["rows"])
+            titles.add(spec["title"])
+            print(
+                "当日附文与原始来源、阅读原文和微信稿件一致", spec["title"], flush=True
+            )
+    if weekly:
+        import fund_weekly
+
+        spec, payload, observed = weekly
+        try:
+            fund_weekly.validate(
+                db, day, daily.STATE, wx, spec, payload, datetime.now(CN)
+            )
+        except (ValueError, KeyError, TypeError, OSError) as exc:
+            raise Hold("基金周刊与当日快照不符，停止提交") from exc
+        verify_codes(observed, spec["rows"])
+        titles.add(payload["title"])
+        print(
+            "基金次条与官网入口、基金创空间、当日草稿一致", payload["title"], flush=True
+        )
     recent = wx.call("freepublish/batchget", dict(offset=0, count=10, no_content=0))
     for item in recent.get("item", []):
         created = item.get("create_time") or item.get("update_time")
         if created and datetime.fromtimestamp(int(created), CN).date() == now.date():
-            if any(
-                i.get("title") == article["title"] for i in item["content"]["news_item"]
-            ):
+            if any(i.get("title") in titles for i in item["content"]["news_item"]):
                 raise Hold("今天已发表过同名文章")
     quota = wx.call(
         "openapi/quota/get", {"cgi_path": "/cgi-bin/message/mass/sendall"}
@@ -225,7 +264,13 @@ def run(action, expected_day=None):
                     "SELECT status FROM issues WHERE day=?", (day,)
                 ).fetchone()
                 if action == "prepare":
-                    prepare(day, defer_draft=True)
+                    try:
+                        prepare(day, defer_draft=True)
+                    finally:
+                        if os.getenv("BISAIGOU_FUNDS") == "enabled":
+                            from fund_sync import scheduled
+
+                            scheduled(daily.STATE)
                     return
                 path = daily.STATE / "catalogue.json"
                 if not record or not path.is_file():

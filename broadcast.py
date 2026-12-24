@@ -105,7 +105,9 @@ def broadcast(db, day, *, guard=None, check=False, window=None):
     if "entries/" in article.get("content", ""):
         from daily import STATE
 
-        article = with_body_images(db, wx, article, STATE / "issues" / day)
+        article = with_body_images(
+            db, wx, article, STATE / "issues" / day, read_only=True
+        )
     cover = db.execute(
         "SELECT value FROM settings WHERE key=?", ("sent-cover:" + day,)
     ).fetchone()
@@ -113,9 +115,29 @@ def broadcast(db, day, *, guard=None, check=False, window=None):
         article = dict(article, thumb_media_id=cover[0])
     elif guard and "entries/" in article.get("content", ""):
         raise Hold("未确认本期封面，停止群发")
-    actual = wx.verify(media, article, exact=True)
-    if guard:
-        guard(db, day, wx, article, actual, rows)
+    import fund_weekly
+
+    import research_daily
+
+    extra = fund_weekly.stored(db, day)
+    bundle = research_daily.stored(db, day)
+    if bundle:
+        if not guard or extra:
+            raise Hold("组合稿缺少校验或存在冲突")
+        verified = wx.verify(
+            media, [article] + [x["payload"] for x in bundle], exact=True
+        )
+        guard(db, day, wx, article, verified[0], rows, features=(bundle, verified[1:]))
+    elif extra:
+        if not guard:
+            raise Hold("双篇投递需要完整核验")
+        spec, payload = extra
+        actual, weekly = wx.verify(media, [article, payload], exact=True)
+        guard(db, day, wx, article, actual, rows, weekly=(spec, payload, weekly))
+    else:
+        actual = wx.verify(media, article, exact=True)
+        if guard:
+            guard(db, day, wx, article, actual, rows)
     if check:
         print("只读检查通过，未提交群发")
         return "CHECKED"
@@ -123,6 +145,13 @@ def broadcast(db, day, *, guard=None, check=False, window=None):
     if day != now.date().isoformat() or (window and not window(now)):
         raise Hold("已离开发送时间窗口")
     issue(db, day, now)
+    if extra and (
+        fund_weekly.stored(db, day) != extra
+        or any(fund_weekly.deadline(r) <= now for r in extra[0]["records"])
+    ):
+        raise Hold("基金期稿变动或已截止")
+    if bundle != research_daily.stored(db, day):
+        raise Hold("本期附文在提交前变动")
     # Durable claim before any network send. A timeout may mean we already sent.
     with db:
         claimed = db.execute(

@@ -23,6 +23,12 @@
 !/demo_data.py
 !/entry_art.py
 !/headlines.py
+!/research_sources.py
+!/research_daily.py
+!/fund_weekly.py
+!/fund_channels.py
+!/fund_sources.py
+!/fund_sync.py
 !/home_network.py
 !/illustrated.py
 !/open_contests.py
@@ -63,6 +69,8 @@
 !/web/build.py
 !/web/layout.html
 !/web/catalogue.js
+!/web/funds.html
+!/web/funds.js
 !/web/catalogue.css
 !/web/lucide.svg
 !/web/ICONS-LICENSE.txt
