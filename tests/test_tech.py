@@ -5,6 +5,40 @@ import sources, tech_events, board, daily, bulletin
 
 
 class TechTests(TestCase):
+    def test_registration_is_not_the_submission_cutoff(self):
+        url = sources.TC + "entrance/532510"
+        labels = [
+            "不允许多人组队",
+            "通义千问",
+            "一等奖1个，6000元",
+            "不具备获奖资格",
+            "实名认证",
+            "赛季提交截止时间一般为最后一日中午12点",
+            "选手需观看完课程后再行参赛",
+            "仅能使用阿里云“通义千问”",
+        ]
+        registration = "2030-03-31T23:59:59+08:00"
+        item = tech_events.tianchi(
+            url, "532510", "测试赛", "。".join(labels), registration
+        )
+        for section in ("new", "yesterday", "ongoing"):
+            html = bulletin.card(
+                dict(
+                    name="测试赛",
+                    section=section,
+                    next_at=registration,
+                    next_kind="registration",
+                    stage=item.stage,
+                )
+            )
+            self.assertIn("报名截止 · 03/31 23:59", html)
+            self.assertIn("赛季提交通常在最后一天中午截止", html)
+            self.assertNotIn("03/31 12:00", html)
+        with self.assertRaises(ValueError):
+            tech_events.tianchi(
+                url, "532510", "测试赛", "。".join(labels[:5]), registration
+            )
+
     def test_dates(self):
         for dates in [
             "Dec 01 - 24, 2026",

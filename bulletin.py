@@ -325,6 +325,9 @@ def card(row, web=False):
         fee = "费用 " + cost[1] if cost[1] else cost[0]
         text += f'<p style="margin:0;font-size:13px;line-height:1.5;color:#626c74">{escape(fee)}</p>'
     text += f'<p style="margin:3px 0 0;font-size:13px;line-height:1.5;color:#626c74">{escape(label)}截止 · {escape(when)}</p>'
+    stage = row.get("stage") or ""
+    if "赛季提交一般在最后一天中午结束" in stage:
+        text += '<p style="margin:4px 0 0;font-size:13px;line-height:1.55;color:#39434d"><strong>赛季提交通常在最后一天中午截止。</strong>须先看完指定课程。</p>'
     return article_row(row, text, web)
 
 
