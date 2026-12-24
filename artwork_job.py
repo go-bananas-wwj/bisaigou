@@ -72,12 +72,20 @@ def validate_png(data):
         if (
             min(w, h) < 512
             or max(w, h) > 3072
-            or not 0.65 <= w / h <= 1.55
+            or not (0.65 <= w / h <= 1.55 or 1.65 <= w / h <= 2.8)
             or im.is_animated
         ):
             raise ValueError("插画尺寸或帧数异常")
         im.verify()
     with Image.open(BytesIO(data), formats=["PNG"]) as im:
+        im.load()
+        if w / h >= 1.65:
+            if (
+                im.convert("RGBA").getchannel("A").getextrema()[0] < 240
+                or len(set(im.convert("RGB").resize((64, 64)).getdata())) < 32
+            ):
+                raise ValueError("横图应为完整场景，不能透明或空白")
+            return
         hist = im.convert("RGBA").getchannel("A").histogram()
         if sum(hist[:24]) < w * h * 0.04 or sum(hist[192:]) < w * h * 0.12:
             raise ValueError("需要透明底且主体清晰的 PNG")

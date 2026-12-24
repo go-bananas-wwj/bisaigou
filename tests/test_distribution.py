@@ -21,10 +21,6 @@ class DistributionTests(unittest.TestCase):
         title = headlines.choose(self.rows, self.now)
         with tempfile.TemporaryDirectory() as d:
             f = Path(d) / "cover.jpg"
-            try:
-                covers.font_path()
-            except RuntimeError:
-                self.skipTest("cover test requires CJK font")
             covers.render(self.spec, title, d)
             blob = f.read_bytes()
             with Image.open(f) as im:

@@ -13,6 +13,7 @@ import requests
 from bs4 import BeautifulSoup
 
 import competition_feeds as feeds
+import opportunities
 import open_contests
 import tech_events
 
@@ -720,6 +721,7 @@ def collect(now, tracked, provenance=None):
     except Exception as e:
         platform = {}
         directory_error.append("Devpost 列表不可用 " + type(e).__name__)
+    reviewed = opportunities.collect(now, directory_error)
     discover = {
         "黑客松.com": lambda: feeds.index_leads(now),
         "魔搭社区": feeds.modelscope_list,
@@ -750,7 +752,7 @@ def collect(now, tracked, provenance=None):
             r"https://www\.kaggle\.com/competitions/[\w-]+",
         ),
     }
-    candidates = dict.fromkeys([QODER, GLOBAL, VALLEY, *tracked], "")
+    candidates = dict.fromkeys([QODER, GLOBAL, VALLEY, *tracked, *reviewed], "")
     notes, verified, held = directory_error, [], {}
     evidence = {} if provenance is None else provenance
     with ThreadPoolExecutor(max_workers=6) as pool:
@@ -773,6 +775,13 @@ def collect(now, tracked, provenance=None):
                 notes.append(f"{futures[job]}：{type(error).__name__}，列表暂不可用")
         jobs = {}
         for url, name in candidates.items():
+            if url in reviewed:
+                event = reviewed[url]
+                evidence.setdefault(url, {})[event.source] = feeds.Lead(
+                    url, event.name, event.rules or url
+                )
+                verified.append(event)
+                continue
             if url in platform:
                 verified.append(platform[url])
                 continue

@@ -48,10 +48,6 @@ class CoverHandoff(TestCase):
         return artwork_job.install(self.state, self.job, self.data)
 
     def test_success_is_idempotent(self):
-        try:
-            covers.font_path()
-        except RuntimeError:
-            self.skipTest("needs CJK font")
         self.assertTrue(self.install()["installed"])
         with Image.open(self.path) as im:
             self.assertEqual(im.size, (1504, 640))

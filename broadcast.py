@@ -4,6 +4,7 @@ from datetime import datetime
 import json
 import os
 from sources import CN
+import opportunities as extra
 from wechat import WeChat, WeChatError, WeChatRejected, with_body_images
 
 
@@ -41,7 +42,11 @@ def issue(db, day, now):
         datetime.fromisoformat(r["next_at"]) <= now
         or r["status"] not in ("可报名", "可投稿")
         or r.get("listing_only")
-        or r.get("domestic") is False
+        or (
+            not extra.kaggle_notice(r, now)
+            if r.get("source") == extra.KAGGLE
+            else r.get("domestic") is False
+        )
         for r in rows
     ):
         raise Hold("空稿、过期、未确认国内资格或不可报名，已拦截")

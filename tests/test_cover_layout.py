@@ -27,61 +27,43 @@ class CoverLayout(TestCase):
             bottom="一等奖 2.5 万元",
             strap="报名截止",
         )
-        try:
-            covers.font_path()
-        except RuntimeError:
-            self.skipTest("cover test requires a CJK font")
 
-    def test_native_title_area_is_dark_even_with_white_art(self):
-        art = self.root / "bright.png"
-        Image.new("RGB", (768, 768), "white").save(art)
-        for day in range(22, 22 + len(covers.PALETTES)):
-            path = covers.draw(
-                dict(self.plan, day=f"2026-12-{day}"),
-                self.root / "out.jpg",
-                artwork=art,
-            )
-            with Image.open(path) as cover:
-                self.assertEqual(cover.size, (1504, 640))
-                self.assertGreater(min(cover.getpixel((1120, 80))), 240)
-                lower = cover.crop((0, covers.OVERLAY_TOP, covers.W, covers.H)).convert(
-                    "L"
-                )
-                self.assertLessEqual(lower.getextrema()[1], 110)
-
-    def test_text_is_confined_to_header_and_awards_do_not_repeat(self):
-        calls = []
-        original = ImageDraw.ImageDraw.text
-
-        def record(draw, xy, text, *args, **kwargs):
-            box = draw.textbbox(
-                xy,
-                text,
-                font=kwargs["font"],
-                stroke_width=kwargs.get("stroke_width", 0),
-            )
-            calls.append((text, box))
-            return original(draw, xy, text, *args, **kwargs)
-
+    def test_cover_has_no_baked_in_type(self):
         with (
             patch.dict(os.environ, {"BISAIGOU_ART_DIR": str(self.root)}),
-            patch.object(ImageDraw.ImageDraw, "text", record),
+            patch.object(
+                ImageDraw.ImageDraw, "text", side_effect=AssertionError("text on cover")
+            ),
         ):
-            covers.draw(
-                dict(self.plan, top="国际工程智能挑战赛开发者创新赛题"),
-                self.root / "offline.jpg",
-            )
+            covers.draw(self.plan, self.root / "offline.jpg")
             Image.new("RGBA", (600, 600), (255, 0, 0, 255)).save(
                 self.root / "build.png"
             )
             covers.draw(self.plan, self.root / "local.jpg")
-        self.assertIn("CAD → BIM", [t for t, _ in calls])
-        self.assertLessEqual(covers.TYPE_BOTTOM, covers.H * 0.4)
-        for text, (_, _, x, y) in calls:
-            self.assertLessEqual(x, covers.SQUARE_LEFT)
-            self.assertLessEqual(y, covers.TYPE_BOTTOM)
-            self.assertNotIn("一等奖", text)
-            self.assertNotIn("截止", text)
+            self.assertEqual(
+                (self.root / "local.jpg").read_bytes(),
+                covers.draw(
+                    dict(
+                        self.plan, top="禁止叠字", bottom="不显示金额", tag="不显示标签"
+                    ),
+                    self.root / "again.jpg",
+                ).read_bytes(),
+            )
+
+    def test_landscape_fills_single_article_cover(self):
+        art = self.root / "scene.png"
+        im = Image.new("RGB", (1504, 640), (200, 200, 200))
+        im.paste((160, 40, 20), (1050, 60, 1350, 440))
+        im.save(art)
+        with patch.object(
+            ImageDraw.ImageDraw, "text", side_effect=AssertionError("text on cover")
+        ):
+            path = covers.draw(self.plan, self.root / "out.jpg", artwork=art)
+        with Image.open(path) as cover:
+            self.assertEqual(cover.size, (1504, 640))
+            self.assertGreater(cover.getpixel((20, 560))[0], 120)
+            self.assertGreater(cover.getpixel((1150, 220))[0], 140)
+            self.assertLess(cover.getpixel((1150, 220))[1], 65)
 
     def test_short_subjects_stand_alone(self):
         spec = demo_data.edition(datetime(2026, 12, 23, 8, tzinfo=CN))

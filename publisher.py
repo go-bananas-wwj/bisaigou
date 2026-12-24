@@ -13,6 +13,7 @@ import board, daily, sync_studio, artwork_job
 from broadcast import broadcast, previous, receipt, Pending, Hold
 from wechat import WeChatError
 from sources import CN
+import opportunities as extra
 
 
 def minute(now):
@@ -106,6 +107,30 @@ def guard(db, day, wx, article, actual, rows):
         raise Hold("本期存在重复参赛入口")
     for r in rows:
         live = by_url.get(r["entry"])
+        if r.get("source") in {extra.STARTUP, extra.CAMPUS, extra.KAGGLE}:
+            if (
+                not live
+                or not extra.recent(r.get("reviewed_at"), now)
+                or any(
+                    live.get(k) != r.get(k)
+                    for k in (
+                        "source",
+                        "reviewed_at",
+                        "audience",
+                        "task",
+                        "prize",
+                        "stage",
+                        "proof",
+                        "domestic",
+                    )
+                )
+            ):
+                raise Hold("扩展赛讯已过期或与当日核验不符")
+            if r.get("source") == extra.KAGGLE and (
+                not extra.kaggle_notice(r, now)
+                or extra.NOTICE not in article["content"]
+            ):
+                raise Hold("Kaggle 赛讯缺少资格说明")
         if r.get("source") == "Devpost" or (live and live.get("source") == "Devpost"):
             if (
                 not live
@@ -123,7 +148,7 @@ def guard(db, day, wx, article, actual, rows):
                 raise Hold("海外线上比赛的资格或奖励核验已失效")
         if (
             not live
-            or not live.get("domestic")
+            or (not live.get("domestic") and not extra.kaggle_notice(live, now))
             or live.get("listing_only")
             or not live.get("award")
             or not board.safe_url(live.get("official"))

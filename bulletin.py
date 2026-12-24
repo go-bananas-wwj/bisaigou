@@ -8,6 +8,7 @@ from pathlib import Path
 import re
 import os, subprocess, sys, hashlib, shutil
 import board
+import opportunities as extra
 import covers
 import headlines
 from sources import CN
@@ -54,6 +55,8 @@ def reward(r):
 
 
 def category(row):
+    if row.get("icon") in {"book", "camera", "chart", "chip", "cup"}:
+        return row["icon"]
     if row.get("art") == "map":
         return "chart"
     if row.get("art") == "build":
@@ -102,7 +105,7 @@ def artwork(row):
     if not url:
         return None
     icon = category(row)
-    tag = hashlib.sha256((icon + url).encode()).hexdigest()[:20]
+    tag = hashlib.sha256(("mono1:" + icon + url).encode()).hexdigest()[:20]
     return url, icon, f"entries/{tag}.jpg"
 
 
@@ -149,6 +152,7 @@ def prepare(rows, root):
 
 def pick(rows, fresh, now, previous=(), last_seen=None):
     last_seen = last_seen or {}
+    review_cutoff = now + timedelta(minutes=15)
     active = {
         k: v
         for k, v in rows.items()
@@ -163,12 +167,22 @@ def pick(rows, fresh, now, previous=(), last_seen=None):
                 <= timedelta(hours=71, minutes=45)
             )
         )
-        and v.get("domestic") is not False
+        and (
+            extra.kaggle_notice(v, review_cutoff)
+            if v.get("source") == extra.KAGGLE
+            else v.get("domestic") is not False
+        )
+        and (
+            v.get("source") not in (extra.STARTUP, extra.CAMPUS)
+            or extra.recent(v.get("reviewed_at"), review_cutoff)
+        )
         and v["status"] in ("可报名", "可投稿")
         and deadline(v)[0] > now
         and re.search(r"奖|积分|元|金牌|银牌|铜牌|USD|[$¥€]", v.get("award") or "")
         and not re.search(r"无奖|暂无|待定|未公布|未确认", v["award"])
     }
+    if not any(v.get("source") != extra.KAGGLE for v in active.values()):
+        return {}
     # A previous issue_day suppresses a second full write-up, not the recap.
     today = now.astimezone(CN).date()
     yesterday = (today - timedelta(days=1)).isoformat()
@@ -191,8 +205,18 @@ def pick(rows, fresh, now, previous=(), last_seen=None):
         groups[kind].append((k, r))
     result = {}
     # Keep the single mobile issue short. Reserve space for international picks.
-    global_slots = min(3, len(groups["overseas"]))
+    # Rotate one separately labelled Kaggle notice within the overseas cap.
+    notices = sorted(
+        ((k, r) for k, r in groups["overseas"] if r.get("source") == extra.KAGGLE),
+        key=lambda x: (last_seen.get(x[1]["entry"], ""), x[1]["next_at"]),
+    )[:1]
+    groups["overseas"] = [
+        (k, r) for k, r in groups["overseas"] if r.get("source") != extra.KAGGLE
+    ]
+    global_slots = min(3, len(groups["overseas"]) + len(notices))
     for kind, limit in [("new", 6), ("yesterday", 6), ("ongoing", 8), ("overseas", 3)]:
+        if kind == "overseas":
+            limit -= len(notices)
         if kind != "overseas":
             limit = min(limit, 12 - global_slots - len(result))
         group = groups[kind]
@@ -203,7 +227,7 @@ def pick(rows, fresh, now, previous=(), last_seen=None):
             if kind == "yesterday":
                 return previous_order.get(url, 999), priority(row)
             if kind == "new":
-                return priority(row)
+                return (row.get("source") != extra.CAMPUS, priority(row))
             return (
                 not row.get("cash", False),
                 not technical(row),
@@ -215,6 +239,8 @@ def pick(rows, fresh, now, previous=(), last_seen=None):
         group.sort(key=rank)
         for k, r in group[:limit]:
             result[k] = dict(r, section=kind)
+    for k, r in notices:
+        result[k] = dict(r, section="overseas")
     return result
 
 
@@ -276,35 +302,22 @@ def card(row, web=False):
     right = ""
     if art:
         url, icon, path = art
-        color = {
-            "chart": "#ad442c",
-            "chip": TEAL,
-            "book": "#23618c",
-            "camera": "#6740ab",
-            "cup": "#905014",
-        }[icon]
+        color = TEAL
         caption = (
             f'<a href="{escape(url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;color:{color};font-size:14px;text-decoration:underline;text-underline-offset:3px"><strong>点击跳转 ↗</strong></a>'
             if web
             else f'<strong style="font-size:13px;color:{color}">长按识别</strong>'
         )
-        right = f"""<td style="width:90px;border:0 none!important;text-align:right;vertical-align:top;padding:0"><img src="{path}" alt="赛事入口" style="width:86px;height:86px;display:inline-block;vertical-align:top"/><p style="text-align:center;width:86px;margin:4px 0 0 auto;line-height:1.6">{caption}</p></td>"""
+        right = f"""<td style="width:90px;border:0 none!important;text-align:right;vertical-align:top;padding:0"><img src="{path}" alt="{escape(row.get('entry_alt', '赛事入口'))}" style="width:86px;height:86px;display:inline-block;vertical-align:top"/><p style="text-align:center;width:86px;margin:4px 0 0 auto;line-height:1.6">{caption}</p></td>"""
     fresh = row.get("section", "new") == "new" or row.get("featured")
-    bg = {
-        "chart": "#fff5eb",
-        "camera": "#f6f2ff",
-        "book": "#edf6ff",
-        "chip": "#eef8f3",
-        "cup": "#fff8e8",
-    }[category(row)]
     name_size = 21 if fresh else 18
-    text = f'<p style="margin:0;text-align:left;font-size:{name_size}px;line-height:1.32;font-weight:750;letter-spacing:-0.3px;color:#112e33"><strong>{escape(display_name(row))}</strong></p>'
+    text = f'<p style="margin:0;text-align:left;font-size:{name_size}px;line-height:1.32;font-weight:750;letter-spacing:-0.3px;color:#182129"><strong>{escape(display_name(row))}</strong></p>'
     byline = row.get("short_host") or row.get("organizer", "")
     if fresh and byline:
-        text += f'<p style="font-size:12px;font-weight:400;line-height:1.5;margin:4px 0 0;color:#576b6c">{escape(row.get("host_label","主办"))} · {escape(byline)}</p>'
+        text += f'<p style="font-size:12px;font-weight:400;line-height:1.5;margin:4px 0 0;color:#626c74">{escape(row.get("host_label","主办"))} · {escape(byline)}</p>'
     intro = one_sentence(row)
     if intro:
-        text += f'<p style="margin:6px 0 0;font-size:14px;line-height:1.58;color:#395958">{escape(intro)}</p>'
+        text += f'<p style="margin:6px 0 0;font-size:14px;line-height:1.58;color:#39434d">{escape(intro)}</p>'
     if (
         fresh
         and "每队独享" in (row.get("stage") or "")
@@ -313,13 +326,19 @@ def card(row, web=False):
     ):
         text += f'<p style="font-size:13px;line-height:1.5;color:#425958;margin:4px 0">{escape(row["stage"])}</p>'
     text += reward_line(row)
-    if (fresh or row.get("overseas")) and who:
-        text += f'<p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:#456163">{escape(clipped(who,54))}</p>'
+    if row.get("source") == extra.CAMPUS and row.get("stage"):
+        text += f'<p style="margin:3px 0 5px;font-size:13px;line-height:1.55;color:#39434d">{escape(row["stage"])}</p>'
+    if (
+        fresh
+        or row.get("overseas")
+        or row.get("source") in (extra.STARTUP, extra.CAMPUS)
+    ) and who:
+        text += f'<p style="margin:0 0 4px;font-size:13px;line-height:1.5;color:#626c74">{escape(clipped(who,54))}</p>'
     elif cost:
         fee = "费用 " + cost[1] if cost[1] else cost[0]
-        text += f'<p style="margin:0;font-size:13px;line-height:1.5;color:#456163">{escape(fee)}</p>'
-    text += f'<p style="margin:3px 0 0;font-size:13px;line-height:1.5;color:#456163">{escape(label)}截止 · {escape(when)}</p>'
-    return f'<section style="padding:16px 14px 15px 16px;background:{bg};border-radius:14px;margin:14px 0;text-align:left"><table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:0 10px 0 0;text-align:left;vertical-align:top">{text}</td>{right}</tr></tbody></table></section>'
+        text += f'<p style="margin:0;font-size:13px;line-height:1.5;color:#626c74">{escape(fee)}</p>'
+    text += f'<p style="margin:3px 0 0;font-size:13px;line-height:1.5;color:#626c74">{escape(label)}截止 · {escape(when)}</p>'
+    return f'<section style="padding:16px 0 18px;background:#ffffff;border-bottom:1px solid #e4e8e9;margin:0;text-align:left"><table border="0" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:collapse;table-layout:fixed;border:0 none!important"><tbody style="border:0"><tr style="border:0"><td style="border:0 none!important;padding:0 10px 0 0;text-align:left;vertical-align:top">{text}</td>{right}</tr></tbody></table></section>'
 
 
 def _layout(rows, now, edition=None):
@@ -332,6 +351,7 @@ def _layout(rows, now, edition=None):
     yesterday = [r for r in items if r.get("section") == "yesterday"]
     ongoing = [r for r in items if r.get("section") == "ongoing"]
     overseas = [r for r in items if r.get("section") == "overseas"]
+    overseas.sort(key=lambda r: r.get("source") == extra.KAGGLE)
     title, lead = headlines.select(items, now, edition.get("recent_titles", ()))
     if not new and lead:
         return (
@@ -384,6 +404,45 @@ def share_digest(lead, count):
     return summary + extra if len(summary + extra) <= 34 else summary
 
 
+def section_body(
+    now,
+    sections,
+    *,
+    web=False,
+    intro=None,
+    action="报名",
+    footer="查看全部进行中的比赛",
+):
+    """Shared article frame for the competition daily and the separate grant weekly."""
+    bits = [
+        f'<section style="font-size:15px;line-height:1.55;color:{INK};overflow-wrap:anywhere"><p style="font-size:13px;color:{TEAL};margin:10px 0 12px"><strong>比赛狗 / {now:%m.%d}</strong>　·　北京时间　·　长按识别二维码</p>'
+    ]
+    if not web:
+        bits.append(
+            f'<p style="font-size:13px;line-height:1.5;margin:0 0 12px;color:{TEAL}">电脑端请点文末「阅读原文」，按本文顺序{action}。</p>'
+        )
+    if intro:
+        bits.append(
+            f'<p style="font-size:15px;line-height:1.65;margin:10px 0">{escape(intro)}</p>'
+        )
+    for label, group, _ in sections:
+        if not group:
+            continue
+        bits.append(
+            f'<section style="padding:0 10px;margin:28px 0 2px;color:{INK};border-left:4px solid {TEAL};font-size:20px;line-height:1.4;font-weight:700"><strong>{escape(label)}</strong></section>'
+        )
+        bits.extend(card(r, web) for r in group)
+    bits.append(
+        f'<section style="margin:48px 0 0;padding:16px 12px 10px 16px;background:#f5f7f7;border-radius:6px;text-align:left;color:{TEAL}">'
+        f'<p style="margin:0 0 6px;font-size:22px;line-height:1.4;font-weight:700;text-align:left"><strong>{escape(footer)}</strong></p>'
+        '<p style="margin:0;font-size:17px;line-height:1.5;font-weight:600;text-align:left">'
+        '<strong style="display:inline-block;vertical-align:middle;font-size:32px;line-height:1.1;margin-right:8px;font-family:Apple Symbols,Arial Unicode MS,DejaVu Sans,sans-serif">↙</strong>'
+        '<strong style="vertical-align:middle">点击左下角「阅读原文」</strong></p></section>'
+    )
+    bits.append("</section>")
+    return "".join(bits)
+
+
 def cards(rows, now, *, web=False, edition=None):
     edition = edition or {}
     title, lead, items = _layout(rows, now, edition)
@@ -395,51 +454,33 @@ def cards(rows, now, *, web=False, edition=None):
     yesterday = [r for r in rest if r.get("section") == "yesterday"]
     ongoing = [r for r in rest if r.get("section") == "ongoing"]
     overseas = [r for r in rest if r.get("section") == "overseas"]
-    bits = [
-        f'<section style="font-size:15px;line-height:1.55;color:{INK};overflow-wrap:anywhere"><p style="font-size:13px;color:{TEAL};margin:10px 0 12px"><strong>比赛狗 / {now:%m.%d}</strong>　·　北京时间　·　长按识别二维码</p>'
-    ]
-    if not web:
-        bits.append(
-            f'<p style="font-size:13px;line-height:1.5;margin:0 0 12px;color:{TEAL}">电脑端请点文末「阅读原文」，按本文顺序报名。</p>'
-        )
-    if edition.get("lead"):
-        bits.append(
-            f'<p style="font-size:15px;line-height:1.65;margin:10px 0">{escape(edition["lead"])}</p>'
-        )
     highlight = "今日精选"
     if featured:
         if featured[0].get("overseas"):
             highlight += " · 海外线上"
         if deadline(featured[0])[0] <= now + timedelta(days=7):
             highlight += " · 7 天内截止"
-    for label, group, bg, color in [
-        (highlight, featured, "#fff0e9", "#ab3f23"),
-        ("今日新增", new, "#fff0e9", "#ab3f23"),
-        ("昨日新增比赛", yesterday, "#edf6ff", "#286095"),
-        ("正在进行", ongoing, "#e8f6f0", TEAL),
-        ("海外线上", overseas, "#edf6ff", "#6341a3"),
-    ]:
+    groups = [
+        (highlight, featured, "#ab3f23"),
+        ("今日新增", new, "#ab3f23"),
+        ("昨日新增比赛", yesterday, "#286095"),
+        ("正在进行", ongoing, TEAL),
+        ("海外线上", [r for r in overseas if r.get("source") != extra.KAGGLE], TEAL),
+        ("Kaggle 赛讯", [r for r in overseas if r.get("source") == extra.KAGGLE], TEAL),
+    ]
+    sections = []
+    for label, group, color in groups:
         if not group:
             continue
         unit = edition.get("unit", "场") if label == "今日新增" else "场"
         count = "" if label == highlight else f"　{len(group)} {unit}"
-        bits.append(
-            f'<section style="padding:0 10px;margin:26px 0 14px;color:{color};border-left:5px solid {color};font-size:20px;line-height:1.4;font-weight:700"><strong>{label}{count}</strong></section>'
-        )
-        bits.extend(card(r, web) for r in group)
-    bits.append(
-        f'<section style="margin:48px 0 0;padding:16px 12px 10px 16px;background:#e8f6f0;border-radius:14px;text-align:left;color:{TEAL}">'
-        '<p style="margin:0 0 6px;font-size:22px;line-height:1.4;font-weight:700;text-align:left"><strong>查看全部进行中的比赛</strong></p>'
-        '<p style="margin:0;font-size:17px;line-height:1.5;font-weight:600;text-align:left">'
-        '<strong style="display:inline-block;vertical-align:middle;font-size:32px;line-height:1.1;margin-right:8px;font-family:Apple Symbols,Arial Unicode MS,DejaVu Sans,sans-serif">↙</strong>'
-        '<strong style="vertical-align:middle">点击左下角「阅读原文」</strong></p></section>'
-    )
-    bits.append("</section>")
+        sections.append((label + count, group, color))
+    bits = section_body(now, sections, web=web, intro=edition.get("lead"))
     return dict(
         title=title,
         author="比赛狗",
         digest=edition.get("digest") or share_digest(lead or items[0], len(items)),
-        content="".join(bits),
+        content=bits,
         **covers.CROP_FIELDS,
         content_source_url=board.issue_url(items),
     )
@@ -452,8 +493,12 @@ def preview(spec):
         web=True,
         edition=spec.get("edition"),
     )
+    return preview_page(article, spec.get("catalogue_url"))
+
+
+def preview_page(article, catalogue_url=None):
     title = escape(article["title"])
-    base = board.safe_url(spec.get("catalogue_url"))
+    base = board.safe_url(catalogue_url)
     source_url = article["content_source_url"]
     if base:
         source_url = base + source_url.removeprefix(board.PUBLIC_URL)

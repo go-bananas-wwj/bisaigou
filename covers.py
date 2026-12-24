@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 from datetime import date, datetime, timedelta
-from functools import lru_cache
-from hashlib import sha256
 from pathlib import Path
-import math, os, re, random, tempfile
+import os, re, tempfile
 import headlines
 from sources import CN
 
@@ -13,21 +11,15 @@ W, H = 1504, 640
 # WeChat uses normalized coordinates with at most six decimal places.
 # A single upload supplies both the feed banner and the square chat image.
 SQUARE_LEFT = W - H
-# WeChat adds its own headline and counters from about 49% down the card.
-# Keep our type above 40%, with the intervening space for the fade.
-TYPE_BOTTOM = 256
-OVERLAY_TOP = 304
 CROP_FIELDS = {
     "pic_crop_235_1": "0_0_1_1",
     "pic_crop_1_1": f"{SQUARE_LEFT / W:.6f}_0_1_1",
 }
 PALETTES = [
-    ("#081748", "#224dc4", "#ffcf44", "#6bedff"),
-    ("#071f30", "#006c67", "#fbda53", "#65ffcc"),
-    ("#261146", "#7038bc", "#ffe557", "#e5bdff"),
-    ("#3f1714", "#ba401f", "#ffec8d", "#ffb788"),
-    ("#10183a", "#00688e", "#f9ff79", "#72e2fb"),
-    ("#270e3e", "#a01c63", "#ffca61", "#ffb5dc"),
+    ("#122546", "#13688a"),
+    ("#102f38", "#097e76"),
+    ("#17203e", "#425c92"),
+    ("#163045", "#2e697a"),
 ]
 
 
@@ -156,146 +148,75 @@ def make_plan(spec, title):
     )
 
 
-@lru_cache(maxsize=4)
-def font_path():
-    opts = [
-        os.getenv("BISAIGOU_FONT"),
-        Path.home() / ".local/share/fonts/NotoSansSC-Black.otf",
-        "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc",
-        "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc",
-        "/System/Library/Fonts/PingFang.ttc",
-        "C:/Windows/Fonts/msyhbd.ttc",
-    ]
-    for item in opts:
-        if item and Path(item).is_file():
-            return str(item)
-    raise RuntimeError("请通过 BISAIGOU_FONT 指定可读的中文粗体字体文件")
-
-
-def _rgb(hexcolor):
-    return tuple(bytes.fromhex(hexcolor.lstrip("#")))
-
-
 def draw(plan, path, *, artwork=None):
-    from PIL import Image, ImageDraw, ImageFont
+    """One text-free master for both WeChat layouts and the square chat crop."""
+    from PIL import Image, ImageDraw, ImageOps
 
-    day = date.fromisoformat(plan["day"])
-    anchor = day.toordinal()
-    theme = plan["theme"]
-    base, light, accent, sub = PALETTES[
-        (anchor - date(2026, 12, 22).toordinal()) % len(PALETTES)
-    ]
-    seed = sha256((plan["day"] + plan["tag"]).encode()).hexdigest()
-    rng = random.Random(seed)
-    # A date-dependent print pattern, not a network request.
-    bg = Image.new("RGB", (188, 80))
-    dark, bright = _rgb(base), _rgb(light)
-    bg.putdata(
-        [
-            tuple(
-                int(
-                    a
-                    + (b - a) * max(0, 1 - math.hypot((x - 136) / 168, (y - 26) / 120))
-                )
-                for a, b in zip(dark, bright)
-            )
-            for y in range(80)
-            for x in range(188)
-        ]
-    )
-    im = bg.resize((W, H), Image.Resampling.BICUBIC)
-    d = ImageDraw.Draw(im, "RGBA")
-    for radius in range(230, 765, 48):
-        d.ellipse(
-            (1140 - radius, 314 - radius, 1140 + radius, 314 + radius),
-            outline=(*_rgb(sub), 35),
-            width=2,
-        )
-    for i in range(38):
-        x, y = rng.randrange(750, W + 20), rng.randrange(13, H)
-        d.line(
-            (x, y, x + rng.randrange(14, 83), y - 20),
-            fill=(*_rgb(sub), rng.randrange(35, 125)),
-            width=rng.choice([2, 4, 6]),
-        )
-    for x, y, n in [(866, 83, 20), (1420, 132, 14), (849, 207, 10)]:
-        d.polygon(
-            [
-                (x, y - n),
-                (x + n * 0.25, y - n * 0.25),
-                (x + n, y),
-                (x + n * 0.25, y + n * 0.25),
-                (x, y + n),
-                (x - n * 0.25, y + n * 0.25),
-                (x - n, y),
-                (x - n * 0.25, y - n * 0.25),
-            ],
-            fill=accent,
-        )
-
-    def label(text, x, mid, width, maximum, color, stroke=0):
-        for size in range(maximum, 15, -2):
-            f = ImageFont.truetype(font_path(), size)
-            left, t, right, b = d.textbbox((0, 0), text, font=f, stroke_width=stroke)
-            if right - left <= width and mid + (b - t) / 2 < TYPE_BOTTOM:
-                break
-        if right - left > width or mid + (b - t) / 2 >= TYPE_BOTTOM:
-            raise ValueError("封面文字超出顶部区域")
-        d.text(
-            (x - left, mid - (t + b) / 2), text, fill=color, font=f, stroke_width=stroke
-        )
-
-    d.rounded_rectangle((68, 39, 246, 102), radius=32, fill=accent)
-    label("比赛狗", 98, 69, 120, 36, base)
-    label(day.strftime("%m.%d"), 275, 70, 130, 37, "white")
-    # One short topic, no second headline, award or deadline under native text.
-    tag = plan["tag"]
-    topic = plan["top"]
-    if tag and tag != topic:
-        d.line((431, 52, 431, 90), fill=(*_rgb(sub), 180), width=3)
-        label(headlines.short(tag, 14), 458, 71, 370, 35, sub)
-    label(topic, 68, 188, 734, 108, "white", 1)
-    assets = Path(
-        os.getenv("BISAIGOU_ART_DIR") or Path.home() / ".local/share/bisaigou-brand"
-    )
-    file = Path(artwork) if artwork is not None else assets / (theme + ".png")
-    if artwork is not None and not file.is_file():
+    file = Path(artwork) if artwork is not None else None
+    if file is not None and not file.is_file():
         raise ValueError("本期插画不存在")
-    if not file.is_file():
-        file = assets / "trophy.png"
+    if file is None:
+        assets = Path(
+            os.getenv("BISAIGOU_ART_DIR") or Path.home() / ".local/share/bisaigou-brand"
+        )
+        file = assets / (plan["theme"] + ".png")
+        if not file.is_file():
+            file = assets / "trophy.png"
+    art = None
     if file.is_file():
         with Image.open(file) as source:
             art = source.convert("RGBA")
-            art.thumbnail((H - 32, H - 52), Image.Resampling.LANCZOS)
+    if art is not None and art.width / art.height >= 1.65:
+        # The daily illustration already contains the whole scene and the
+        # subject on the right. Crop only the excess around the center.
+        fitted = ImageOps.fit(art, (W, H), method=Image.Resampling.LANCZOS)
+        im = Image.new("RGB", (W, H), "#14232c")
+        im.paste(fitted, mask=fitted.getchannel("A"))
+    else:
+        # Transparent mascot fallback. Use the whole horizontal field.
+        day = date.fromisoformat(plan["day"])
+        base, light = PALETTES[day.toordinal() % len(PALETTES)]
+        im = ImageOps.colorize(
+            Image.linear_gradient("L").rotate(-90), base, light
+        ).resize((W, H))
+        d = ImageDraw.Draw(im, "RGBA")
+        for n in range(10):
+            d.arc(
+                (-480 + n * 58, -165 + n * 12, 1350 + n * 58, 900 + n * 12),
+                190,
+                348,
+                fill=(147, 230, 234, 45),
+                width=3,
+            )
+
+        def cup(x, y, k):
+            def box(a, b, c, e):
+                return (x + a * k, y + b * k, x + c * k, y + e * k)
+
+            gold = "#f9bd47"
+            for i in (-45, 120):
+                d.ellipse(box(i, 20, i + 94, 134), outline=gold, width=round(14 * k))
+            d.rounded_rectangle(box(0, 0, 170, 166), round(55 * k), fill=gold)
+            d.rectangle(box(0, 0, 170, 53), fill="#ffda76")
+            d.rectangle(box(74, 150, 96, 205), fill=gold)
+            d.rounded_rectangle(box(28, 201, 142, 220), round(7 * k), fill=gold)
+
+        cup(277, 140, 1.55)
+        if art is not None:
+            art.thumbnail((H - 16, H - 20), Image.Resampling.LANCZOS)
             im.paste(
                 art,
-                (SQUARE_LEFT + (H - art.width) // 2, 9),
+                (SQUARE_LEFT + (H - art.width) // 2, H - art.height),
                 art.getchannel("A"),
             )
-    else:
-        # A text-free cup for installations without mascot files.
-        for x in (1030, 1220):
-            d.ellipse((x, 100, x + 116, 232), outline=accent, width=20)
-        d.rounded_rectangle((1085, 72, 1281, 259), 50, fill=accent)
-        d.rectangle((1085, 72, 1281, 135), fill=accent)
-        d.line((1183, 251, 1183, 320), fill=accent, width=26)
-        d.rounded_rectangle((1096, 317, 1270, 343), 10, fill=accent)
+        else:
+            cup(1050, 132, 1.5)
 
-    # Darken even bright artwork under WeChat's white text, including on
-    # clients where the native overlay has little or no shadow.
+    # Keep detail across the lower half on single-article cards. WeChat
+    # supplies both the headline and its own scrim on multi-article cards.
     ramp = Image.new("L", (1, H))
-    levels = []
-    fade_start = 206
-    for y in range(H):
-        t = min(1.0, max(0.0, (y - fade_start) / (OVERLAY_TOP - fade_start)))
-        levels.append(
-            round(
-                170 * t * t * (3 - 2 * t)
-                + 54 * max(0, y - OVERLAY_TOP) / (H - OVERLAY_TOP)
-            )
-        )
-    ramp.putdata(levels)
-    im.paste((3, 13, 24), (0, 0, W, H), ramp.resize((W, H)))
+    ramp.putdata([round(104 * max(0, (y / H - 0.42) / 0.58) ** 1.35) for y in range(H)])
+    im.paste((3, 12, 21), (0, 0, W, H), ramp.resize((W, H)))
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(

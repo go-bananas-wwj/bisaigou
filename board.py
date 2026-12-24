@@ -111,6 +111,7 @@ def active_rows(db, events, now):
             date_only=event.date_only,
             listing_only=event.listing_only,
             reviewed_at=event.reviewed_at,
+            proof=safe_url(event.rules) if event.reviewed_at else "",
             official=(
                 event.url
                 if event.reviewed_at

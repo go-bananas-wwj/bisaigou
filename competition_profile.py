@@ -5,6 +5,7 @@ online venue, a Chinese title or a 'global' tag is not sufficient evidence.
 """
 
 import re
+import opportunities as extra
 from urllib.parse import urlsplit
 
 AI = "AI / 大模型"
@@ -174,7 +175,24 @@ def decorate(r):
         r"^20\d\d年(?:第[一二三四五六七八九十]+届)?", "", name
     )
     prize = award
-    if source == "Devpost" and r.get("reviewed_at") and not r.get("listing_only"):
+    if (
+        source in (extra.STARTUP, extra.CAMPUS, extra.KAGGLE)
+        and r.get("reviewed_at")
+        and not r.get("listing_only")
+    ):
+        cn = source != extra.KAGGLE
+        info = {"label": source}
+        if source == extra.KAGGLE:
+            r["overseas"] = True
+            r["region_note"] = "地区与领奖资格待核对"
+            categories = list(dict.fromkeys([DATA] + categories))
+        elif source == extra.STARTUP:
+            categories = list(dict.fromkeys([BUSINESS] + categories))
+        else:
+            categories = list(dict.fromkeys([RESEARCH] + categories))
+            if r.get("stage"):
+                info["label"] = "推免参考"
+    elif source == "Devpost" and r.get("reviewed_at") and not r.get("listing_only"):
         cn = True
         r["overseas"] = True
         r["proof"] = url + "/rules"
