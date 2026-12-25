@@ -26,7 +26,7 @@ bisaigou-search = "search_contests:main"
 packages = ["bisaigou_site", "longform"]
 py-modules = [
  "artwork_job","atom_rules","bisaigou_cli","board","broadcast","bulletin","competition_feeds",
- "research_sources","research_daily","fund_weekly","fund_channels","fund_sources","fund_sync",
+ "research_sources","research_daily","developer_benefits","fund_weekly","fund_channels","fund_sources","fund_sync",
  "competition_profile","covers","daily","demo_data","entry_art","headlines",
  "home_network","illustrated","open_contests","overseas","opportunities","publisher","search_contests",
  "sources","sync_studio","tech_events","wechat"

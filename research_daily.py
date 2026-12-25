@@ -13,6 +13,7 @@ import re
 import board
 import bulletin
 import covers
+import developer_benefits as perks
 import fund_weekly as grants
 import research_sources as sources
 from sources import CN
@@ -231,7 +232,7 @@ def select_news(rows, now, seen, stories):
     return chosen
 
 
-def make_spec(kind, day, base, papers=(), funds=(), news=()):
+def make_spec(kind, day, base, papers=(), funds=(), news=(), benefits=()):
     if not (board.safe_url(base) and base.endswith("/")):
         raise ValueError("本期链接无效")
 
@@ -299,12 +300,21 @@ def make_spec(kind, day, base, papers=(), funds=(), news=()):
         )
     elif kind == "news":
         rows = [card(r, "news") for r in news]
+        if benefits:
+            rows.extend(dict(r, format="benefit", name=r["title"], official=r["url"],
+                             entry=r["url"], icon="chip", entry_alt="官方福利规则")
+                        for r in benefits)
         title = "科教早报｜" + news[0]["headline"]
         digest = (
             "、".join(dict.fromkeys(r["topic"] for r in news))
             + f"。附 {len(news)} 条消息出处。"
         )
         url = base + "?view=news&ids=" + ids(news)
+        if benefits:
+            url += "&benefits=" + ids(benefits)
+            extra = f" 附 {len(benefits)} 项开发者福利。"
+            if len(digest + extra) <= 100:
+                digest += extra
         theme = "news"
     else:
         raise ValueError("未知栏目")
@@ -317,7 +327,7 @@ def make_spec(kind, day, base, papers=(), funds=(), news=()):
         or len(set(r["official"] for r in rows)) != len(rows)
     ):
         raise ValueError("稿件或链接异常")
-    return dict(
+    spec = dict(
         kind=kind,
         day=day,
         title=title,
@@ -329,6 +339,9 @@ def make_spec(kind, day, base, papers=(), funds=(), news=()):
         funds=list(funds),
         news=list(news),
     )
+    if benefits:
+        spec["benefits"] = list(benefits)
+    return spec
 
 
 def select(data, now, base, seen=None, stories=()):
@@ -353,7 +366,8 @@ def select(data, now, base, seen=None, stories=()):
     if papers or funds:
         result.append(make_spec("research", day, base, papers, funds))
     if news:
-        result.append(make_spec("news", day, base, news=news))
+        benefit_rows = perks.select(section.get("benefits", []), cutoff, seen)
+        result.append(make_spec("news", day, base, news=news, benefits=benefit_rows))
     return result
 
 
@@ -388,6 +402,16 @@ def card(row, web=False):
         lines.append(
             para("截稿 · " + row["end"].replace("-", "/"), 15, "#b52b20", True)
         )
+    elif row["format"] == "benefit":
+        lines.append(para(row["title"], 18, "#182129", True, 0))
+        lines.append(para(row["category"], 12, "#626c74"))
+        lines.append(para(row["amount"], 15, bulletin.TEAL, True))
+        lines.append(para("资格 · " + row["eligibility"]))
+        lines.append(para("适用范围 · " + row["region"]))
+        lines.append(para("领取 · " + row["claim"]))
+        lines.append(para("有效期 · " + row["validity"]))
+        lines.append(para("费用风险 · " + row["risk"], 13, "#b52b20"))
+        lines.append(para("官方核验 · " + row["checked"], 12, "#626c74"))
     else:
         lines.append(para(row["headline"], 18, "#182129", True, 0))
         lines.append(
@@ -422,9 +446,13 @@ def article(spec, *, web=False):
         intro = "截稿日按期刊公告，时区以投稿系统为准。" if calls else ""
         dateline = "科研日报"
     else:
-        sections = [(f"科教动态　{len(rows)} 条", rows, None)]
+        news = rows[:len(spec["news"])]
+        benefits = rows[len(news):]
+        sections = [(f"科教动态　{len(news)} 条", news, None)]
+        if benefits:
+            sections.append((f"开发者福利　{len(benefits)} 项", benefits, None))
         action = "查阅来源"
-        footer = "查看本期新闻原文"
+        footer = "查看本期新闻原文与福利" if benefits else "查看本期新闻原文"
         intro = None
         dateline = "科教早报"
     now = datetime.fromisoformat(spec["day"]).replace(tzinfo=CN)
@@ -490,12 +518,27 @@ def propose(db, day, state, wx):
     bundle = []
     for spec in specs:
         folder = state / "research" / "issues" / day / spec["kind"]
-        payload = render(spec, folder)
-        hosted = wechat.with_body_images(db, wx, payload, folder)
+        omitted = False
+        try:
+            payload = render(spec, folder)
+            hosted = wechat.with_body_images(db, wx, payload, folder)
+        except Exception:
+            if not spec.get("benefits"):
+                raise
+            # Before the first bundle is frozen, a failed optional QR/material
+            # may be removed; the original scientific news must still be ready.
+            spec = make_spec("news", day, live, news=spec["news"])
+            omitted = True
+            payload = render(spec, folder)
+            hosted = wechat.with_body_images(db, wx, payload, folder)
         cover = wechat.cover_id(db, wx, folder / "cover.jpg", upload=True)
         if not cover:
             raise ValueError("附文封面未确认")
-        bundle.append({"spec": spec, "payload": dict(hosted, thumb_media_id=cover)})
+        entry = {"spec": spec, "payload": dict(hosted, thumb_media_id=cover)}
+        if omitted:
+            entry["benefits_omitted"] = True
+            print("福利素材预检未通过，本期保留原科教动态", flush=True)
+        bundle.append(entry)
         print("当日附文备妥", spec["title"], len(spec["rows"]), "个来源", flush=True)
     if len(bundle) != 2:
         print("当日附文按核验结果收录", len(bundle), "篇", flush=True)
@@ -515,6 +558,12 @@ def validate(db, day, state, wx, bundle, now):
         raise ValueError("每日附文记录异常")
     data, live = grants.latest_data(state, day, now)
     expected = select(data, now, live, *history(db, day))
+    # Honor only the pre-freeze omission recorded in the exact stored bundle.
+    # No post-freeze fallback: all other drift still stops sending.
+    if len(expected) == len(bundle):
+        for i, entry in enumerate(bundle):
+            if entry.get("benefits_omitted") is True and expected[i]["kind"] == "news":
+                expected[i] = make_spec("news", day, live, news=expected[i]["news"])
     if expected != [x["spec"] for x in bundle]:
         raise ValueError("本期征稿、基金或新闻与最新核验结果不符")
     for entry in bundle:

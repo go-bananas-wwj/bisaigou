@@ -9,10 +9,11 @@ from bs4 import BeautifulSoup
 import broadcast, covers, fund_sync, fund_weekly, publisher, research_daily as rd, wechat
 
 try:
-    from . import test_fund_weekly as weekly, test_research_sources as feeds
+    from . import test_fund_weekly as weekly, test_research_sources as feeds, test_developer_benefits as perks
 except ImportError:
-    import test_fund_weekly as weekly, test_research_sources as feeds
+    import test_fund_weekly as weekly, test_research_sources as feeds, test_developer_benefits as perks
 from sources import CN
+import developer_benefits
 
 DAY = feeds.DAY
 NOW = feeds.NOW
@@ -49,6 +50,34 @@ class Daily(TestCase):
                 [a["href"] for a in web.select("a[href]")],
                 [r["official"] for r in spec["rows"]],
             )
+
+    def test_news_benefits_preserve_original_rows_and_links(self):
+        packet = data()
+        original = rd.select(packet, NOW, SITE)
+        benefits, _ = developer_benefits.scan(NOW, perks.fixture)
+        packet["research"]["benefits"] = benefits
+        first, news = rd.select(packet, NOW, SITE)
+        self.assertEqual(first, original[0])
+        self.assertEqual(news["news"], original[1]["news"])
+        self.assertEqual(news["rows"][:len(original[1]["rows"])], original[1]["rows"])
+        self.assertEqual(news["benefits"], benefits)
+        self.assertTrue(news["url"].startswith(original[1]["url"] + "&benefits="))
+        self.assertIn(benefits[0]["id"], news["url"])
+        body = BeautifulSoup(rd.article(news)["content"], "html.parser")
+        self.assertIn("开发者福利", body.text)
+        self.assertIn("科教动态", body.text)
+        self.assertIn("资格", body.text)
+        publisher.verify_links(body, news["rows"])
+        web = BeautifulSoup(rd.article(news, web=True)["content"], "html.parser")
+        self.assertEqual([a["href"] for a in web.select("a[href]")], [r["official"] for r in news["rows"]])
+        rendered = fund_sync.render_site(
+            packet, "test/funds", SITE, "https://contest.example.net/"
+        )["index.html"].decode()
+        self.assertIn('data-view="benefits"', rendered)
+        self.assertIn(benefits[0]["id"], rendered)
+        self.assertEqual(rd.select(packet, NOW, SITE, {benefits[0]["id"]: DAY}), original)
+        packet["research"]["news"] = []
+        self.assertEqual([v["kind"] for v in rd.select(packet, NOW, SITE)], ["research"])
 
     def test_no_filling_with_old_or_unverified_items(self):
         packet = data()
@@ -139,6 +168,55 @@ class Trio(TestCase):
         seen, news = rd.history(self.db, "2030-01-03")
         self.assertIn("item1", seen)
         self.assertEqual(news, [feeds.NOTICE])
+
+    def test_trio_with_benefits_and_unchanged_send_guards(self):
+        self.data["research"]["benefits"], _ = developer_benefits.scan(NOW, perks.fixture)
+        fund_sync.write(self.root / "funds" / "latest.json", self.data)
+        funds = fund_sync.render_site(self.data, *fund_sync.config(), "https://contest.example.net/")["index.html"]
+        (self.folder / "public" / "index.html").write_bytes(funds)
+        stamp = fund_sync.read(self.folder / "verified.json")
+        fund_sync.write(self.folder / "verified.json", dict(stamp, sha256=hashlib.sha256(funds).hexdigest()))
+        self.draft()
+        original = self.wx.drafts[0]
+        self.assertEqual(len(original), 3)
+        self.assertIn("开发者福利", original[2]["content"])
+        self.assertNotIn("开发者福利", original[1]["content"])
+        self.assertEqual(self.send(True), "CHECKED")
+        self.assertFalse(self.wx.sent)
+        self.wx.drafts[0] = original[:2] + [dict(original[2], content=original[2]["content"].replace("开发者福利", "其他福利"))]
+        with self.assertRaises(wechat.WeChatError):
+            self.send()
+        self.assertFalse(self.wx.sent)
+        self.wx.drafts[0] = original
+        self.assertEqual(self.send(), "SEND_SUCCESS")
+        self.assertEqual(self.send(), "SEND_SUCCESS")
+        self.assertEqual(len(self.wx.sent), 1)
+        self.assertIn(self.data["research"]["benefits"][0]["id"], rd.history(self.db, "2030-01-03")[0])
+
+    def test_benefit_material_failure_downgrades_only_before_freeze(self):
+        self.data["research"]["benefits"], _ = developer_benefits.scan(NOW, perks.fixture)
+        fund_sync.write(self.root / "funds" / "latest.json", self.data)
+        funds = fund_sync.render_site(self.data, *fund_sync.config(), "https://contest.example.net/")["index.html"]
+        (self.folder / "public" / "index.html").write_bytes(funds)
+        stamp = fund_sync.read(self.folder / "verified.json")
+        fund_sync.write(self.folder / "verified.json", dict(stamp, sha256=hashlib.sha256(funds).hexdigest()))
+        real = wechat.with_body_images
+        def fail_on_benefits(db, wx, payload, folder, **kw):
+            if "开发者福利" in payload["content"]:
+                raise wechat.WeChatError("模拟福利图片上传失败")
+            return real(db, wx, payload, folder, **kw)
+        with patch.object(wechat,"with_body_images",side_effect=fail_on_benefits):
+            self.draft()
+        self.assertEqual(len(self.wx.drafts[0]), 3)
+        self.assertIn("科教动态", self.wx.drafts[0][2]["content"])
+        self.assertNotIn("开发者福利", self.wx.drafts[0][2]["content"])
+        self.assertTrue(rd.stored(self.db, DAY)[1]["benefits_omitted"])
+        self.assertEqual(self.draft(), self.draft())
+        self.assertEqual(len(self.wx.drafts),1)
+        self.assertEqual(self.send(True),"CHECKED")
+        self.assertFalse(self.wx.sent)
+        self.assertEqual(self.send(), "SEND_SUCCESS")
+        self.assertEqual(len(self.wx.sent),1)
 
     def test_wrong_order_missing_third_or_text_change_is_blocked(self):
         self.draft()

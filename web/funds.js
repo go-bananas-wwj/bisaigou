@@ -167,7 +167,7 @@ document.addEventListener('click',e=>{
     if(e.clientX<rect.left||e.clientX>rect.right||e.clientY<rect.top||e.clientY>rect.bottom)e.target.close()
   }
 })
-const specialView = ['calls','news','research'].includes(params.get('view')) && !!research
+const specialView = ['calls','news','research','benefits'].includes(params.get('view')) && !!research
 if(research){
   $('research-nav').hidden=false
   const view=specialView?params.get('view'):'funds'
@@ -189,8 +189,19 @@ if(specialView){
 const linked=rows.find(r=>r.id===params.get('id'))
 if(linked)detail(linked)
 let last=cnTime()
+const benefitSignature=()=>visibleBenefits().map(r=>r.id).join('.')
+let lastBenefits=benefitSignature()
 function refresh(){
-  if(specialView)return
+  if(specialView){
+    // Recheck already-open benefit/news tabs when time advances or the
+    // reader returns to them; only re-render if availability actually changes.
+    const view=params.get('view'), next=benefitSignature()
+    if((view==='benefits'||view==='news')&&next!==lastBenefits){
+      lastBenefits=next
+      showResearch(view)
+    }
+    return
+  }
   if(last===cnTime())return
   last=cnTime()
   render()
@@ -198,6 +209,12 @@ function refresh(){
 }
 setInterval(refresh,30000)
 document.addEventListener('visibilitychange',refresh)
+
+function visibleBenefits(){
+  const t=cnTime(), today=dateOnly(t)
+  return (research?.benefits||[]).filter(r=>r.checked===today && (!r.start||r.start<=t) &&
+       (!r.end||(r.end.length===10?today<=r.end:t<r.end)))
+}
 
 // The URL selects existing public IDs only. All text is placed through DOM nodes.
 function showResearch(view) {
@@ -216,11 +233,11 @@ function showResearch(view) {
   const want=name=>Array.from(new Set((params.get(name)||'').split('.').filter(v=>/^[a-f0-9]{16}$/.test(v)))).slice(0,6)
   const byKeys=(list,ids)=>ids.map(id=>list.find(r=>r.id===id)).filter(Boolean)
   const open=research.papers.filter(p=>p.end>=today)
-  const headers={calls:'期刊征稿',research:'本期征稿与开放基金',news:'科教动态'}
+  const headers={calls:'期刊征稿',research:'本期征稿与开放基金',news:'科教动态',benefits:'开发者福利'}
   document.title=headers[view]+' · 比赛狗'
   box.replaceChildren(node('h1',headers[view]))
   append(box,'p',research.checked_at.slice(0,16).replace('T',' ')+' 核验 · 北京时间','r-meta')
-  if(view!=='news')append(box,'p','截稿按期刊原文日期，时区以投稿系统为准。JCR 分区和影响因子采用 2025 年数据。中科院大类分区为 2025 年历史参考，中文目录等级单列。','r-meta')
+  if(view==='calls'||view==='research')append(box,'p','截稿按期刊原文日期，时区以投稿系统为准。JCR 分区和影响因子采用 2025 年数据。中科院大类分区为 2025 年历史参考，中文目录等级单列。','r-meta')
   function group(where,heading,data,type,lost=0){
     const h=node('div','','groupHead')
     const title=node('h2',heading);title.append(node('small',String(data.length)+' 条'));h.append(title);where.append(h)
@@ -244,6 +261,17 @@ function showResearch(view) {
         append(copy,'p',r.who);append(copy,'p',r.how)
         append(copy,'p',deadline(r),'r-meta')
         link(copy,r.extra,'补充说明');link(card,r.url,'申报指南','r-open')
+      } else if(type==='benefits'){
+        append(copy,'p',r.category,'r-kicker')
+        append(copy,'h3',r.title)
+        append(copy,'p',r.amount,'r-price')
+        append(copy,'p','资格 · '+r.eligibility)
+        append(copy,'p','适用范围 · '+r.region)
+        append(copy,'p','领取 · '+r.claim)
+        append(copy,'p','有效期 · '+r.validity,'r-meta')
+        append(copy,'p','费用风险 · '+r.risk)
+        append(copy,'p','官方核验 · '+r.checked,'r-meta')
+        link(card,r.url,'官方福利规则','r-open')
       } else{
         append(copy,'p',r.topic+'　/　'+r.published.slice(0,10),'r-kicker')
         append(copy,'h3',r.headline)
@@ -267,14 +295,25 @@ function showResearch(view) {
     link(box,new URL('?',location.href).href,'查看基金库')
     return
   }
+  // The site may be cached; an old verification day or elapsed deadline
+  // is never represented as a currently claimable benefit.
+  const currentBenefits=visibleBenefits()
+  if(view==='benefits'){
+    append(box,'p','仅列当天已核对官方条款、尚在有效期的权益。具体资格、余额与扣费规则须以官方账户为准。','r-meta')
+    group(box,'已核验福利',currentBenefits,'benefits')
+    return
+  }
   if(view==='news'){
     const ids=want('ids'),all=research.news.concat(research.archive||[])
     if(ids.length){
       const items=byKeys(all,ids)
       group(box,'本期原文',items,'news',ids.length-items.length)
     }
+    const benefitIds=want('benefits'),selected=byKeys(currentBenefits,benefitIds)
+    if(benefitIds.length)group(box,'本期开发者福利',selected,'benefits',benefitIds.length-selected.length)
     const rest=research.news.filter(r=>!ids.includes(r.id))
     if(rest.length||!ids.length)group(box,'近期消息',rest,'news')
+    link(box,new URL('?view=benefits',location.href).href,'查看开发者福利')
     return
   }
   const toolbar=node('div','','r-tools'),field=node('input'),select=node('select')

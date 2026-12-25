@@ -135,7 +135,7 @@ deployspec:
 ---
 # 比赛狗 · 科研基金、期刊征稿与科教动态
 
-[期刊征稿]({live}?view=calls) · [科教动态]({live}?view=news)
+[期刊征稿]({live}?view=calls) · [科教动态]({live}?view=news) · [开发者福利]({live}?view=benefits)
 
 [浏览全部]({live}) · [中科院]({live}?scope=cas) · [国内]({live}?scope=cn) · [海外与国际合作]({live}?scope=world) · [在读博士]({live}?phd=1)
 
@@ -325,6 +325,51 @@ def read(path):
     return json.loads(path.read_text())
 
 
+def _launch_benefits():
+    """Isolated, bounded enrichment. Never hand the Studio token to the child."""
+    allow = {"HOME", "PATH", "LANG", "TZ", "SSL_CERT_FILE", "REQUESTS_CA_BUNDLE",
+             "PYTHONPATH", "PYTHONDONTWRITEBYTECODE", "BISAIGOU_RESOLVED"}
+    try:
+        return subprocess.Popen(
+            [sys.executable, "-u", str(Path(__file__).with_name("developer_benefits.py"))],
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+            env={k: v for k, v in os.environ.items() if k in allow},
+        )
+    except OSError:
+        return None
+
+
+def _take_benefits(child, day):
+    """Collect a completed child only; never wait on an optional source."""
+    if child is None:
+        return [], {"status": "unavailable"}
+    try:
+        if child.poll() is None:
+            child.kill()
+            return [], {"status": "not_ready"}
+        if child.returncode:
+            return [], {"status": "unavailable"}
+        raw, _ = child.communicate(timeout=0.1)
+        if not raw or len(raw) > 100_000:
+            return [], {"status": "invalid"}
+        result = json.loads(raw)
+        import developer_benefits
+        return developer_benefits.public_rows(result["rows"], day), result["health"]
+    except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError):
+        return [], {"status": "unavailable"}
+    finally:
+        if child.poll() is None:
+            child.kill()
+        # Reap only a promptly terminating child; no network or wait on its
+        # worker threads is part of the critical path.
+        try:
+            child.wait(timeout=0.1)
+        except subprocess.TimeoutExpired:
+            pass
+        if child.stdout:
+            child.stdout.close()
+
+
 def run(root, *, publish=False, force=False):
     home_network.configure()
     root = Path(root)
@@ -379,7 +424,9 @@ def run(root, *, publish=False, force=False):
             flush=True,
         )
         if os.getenv("BISAIGOU_RESEARCH") == "enabled" and "research" not in data:
-            # The grant component stays usable when a publisher is unavailable.
+            # The core collection remains the critical path. Start optional
+            # benefits in parallel and never wait for them at the publish gate.
+            child = _launch_benefits()
             try:
                 import research_sources as feeds
 
@@ -391,10 +438,18 @@ def run(root, *, publish=False, force=False):
                 section, health = feeds.scan(
                     datetime.now(CN), (previous or {}).get("research"), notes
                 )
-                write(folder / "research-report.json", health)
                 feeds.public_snapshot(section, now.date())
                 data["research"] = section
+                # Persist the core snapshot first, even if enrichment hangs,
+                # is killed, or the parent reaches the morning hard deadline.
                 write(cached, data)
+                write(folder / "research-report.json", health)
+                rows, benefit_health = _take_benefits(child, now.date())
+                child = None
+                if rows:
+                    section["benefits"] = rows
+                    write(cached, data)
+                write(folder / "research-report.json", dict(health, benefits=benefit_health))
                 print(
                     "学术快讯",
                     len(section["papers"]),
@@ -410,6 +465,9 @@ def run(root, *, publish=False, force=False):
                     file=sys.stderr,
                     flush=True,
                 )
+            finally:
+                if child is not None:
+                    _take_benefits(child, now.date())
         files = render_site(data, *config(), board.PUBLIC_URL)
         for name, raw in files.items():
             path = folder / "public" / name

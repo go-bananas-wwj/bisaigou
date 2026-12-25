@@ -41,6 +41,8 @@ bisaigou demo
 2. 科研日报面向青年教师和博士生。先看期刊正在征稿的专题、方向、分区年份和截止日，再看开放基金的经费、申请人资格、合作和报销要求。每期最多 3 个征稿专题和 4 项资助，优先轮换此前未刊登的项目。
 3. 科教早报选取教育部、科技部、国家数据局、中国科学院和新华网近期消息。逐条注明日期、原始出处和读者提示，近似消息合并，每期最多 4 条。日期取自原文，超过 72 小时不进当期。
 
+科教早报在当期已有新闻时，最多附两项开发者福利：免费 API Token、学生工具等。仅收录当天成功核对官方资格、额度、地区、有效期及费用规则的资源，未核验或已截止的活动不展示；福利缺失不影响已有三篇。科研站「开发者福利」列出当天核验结果，原文链接直达官网。福利与新闻一起按日冻结、验证二维码与阅读原文，不新增群发。没有合格新闻时不会用福利凑篇数。NodeSeek 公开 RSS 仅供每日采集报告中的待核对线索，论坛不作资格及额度依据，不自动注册、领取或支付。
+
 程序每天抓取一次。期刊官网的征稿列表与专题详情需指向同一标题和初次投稿截止日。JCR 四分位、JIF 和中科院大类分区分别注明指标年份，中文期刊注明采用的目录。指标数据与依据在 `research_sources.JOURNALS` 中维护，发布新一版后须按原始出处更新年份、数值和链接。打开「阅读原文」可以按本期顺序查征稿通知、分区来源、申报指南或消息原文。
 
 
@@ -93,7 +95,7 @@ Devpost 目录中的公开线上赛默认只进网站。审核者可用 `python 
 | `sources.py`、`competition_feeds.py`、`*_events.py`、`atom_rules.py`、`open_contests.py` | 来源与规则解析 |
 | `competition_profile.py`、`board.py` | 赛事标签、资格、去重与快照 |
 | `fund_channels.py`、`fund_sources.py`、`fund_sync.py`、`fund_weekly.py` | 申报来源、条件核验、科研目录与兼容周刊 |
-| `research_sources.py`、`research_daily.py` | 期刊、新闻来源与每日三篇选稿、渲染、校验 |
+| `research_sources.py`、`research_daily.py`、`developer_benefits.py` | 期刊、新闻与开发者福利来源、每日三篇选稿、渲染、校验 |
 | `daily.py`、`headlines.py`、`bulletin.py` | 日报、标题选择和图文排版 |
 | `covers.py`、`entry_art.py` | 动态封面、二维码生成和校验 |
 | `wechat.py`、`broadcast.py`、`publisher.py` | 草稿、群发和防重复提交 |

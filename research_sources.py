@@ -14,6 +14,7 @@ import requests
 from urllib3.exceptions import HTTPError
 
 from sources import CN
+import developer_benefits as benefits
 
 
 def plain(value):
@@ -55,6 +56,7 @@ def fetch(url):
     if (
         parsed.scheme != "https"
         or parsed.hostname not in HOSTS
+        or (parsed.hostname in benefits.HOSTS and url not in benefits.URLS)
         or parsed.netloc != parsed.hostname
         or parsed.fragment
         or (parsed.query and url not in INDEXES.values())
@@ -73,7 +75,11 @@ def fetch(url):
                 allow_redirects=False,
                 timeout=(5, 12),
                 stream=True,
-                headers={
+                # Some provider documentation serves a script shell when using
+                # our news crawler's custom header. Its ordinary HTTP response
+                # is the public server-rendered documentation; no login/cookie
+                # or browser identity is needed.
+                headers=None if url in benefits.URLS else {
                     "User-Agent": "Bisaigou/1.0 (public research alerts)",
                     "Accept": "text/html",
                 },
@@ -100,6 +106,7 @@ def fetch(url):
                         dest.hostname == parsed.hostname
                         and dest.scheme == "https"
                         and dest.path == parsed.path
+                        and (url not in benefits.URLS or target == url)
                     ):
                         continue
                     # This particular public government archive links to its own
@@ -674,7 +681,7 @@ CREDIT = {
     "www.news.cn": "新华网",
     "www.nda.gov.cn": "国家数据局",
 }
-HOSTS = {urlsplit(u).hostname for u in [*INDEXES.values(), *NEWS_INDEXES.values()]}
+HOSTS = {urlsplit(u).hostname for u in [*INDEXES.values(), *NEWS_INDEXES.values()]} | benefits.HOSTS
 SLOTS = {host: BoundedSemaphore(2) for host in HOSTS}
 # Choose concrete research or policy developments, not meeting reports, opinions or promotions.
 IGNORE = re.compile(
@@ -1149,4 +1156,6 @@ def public_snapshot(data, day):
                 raise ValueError("新闻来源或时效不符")
             seen.add(row["id"])
             public[key].append(row)
+    if "benefits" in data:
+        public["benefits"] = benefits.public_rows(data["benefits"], day)
     return public
